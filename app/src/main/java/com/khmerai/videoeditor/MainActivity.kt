@@ -32,16 +32,74 @@ class MainActivity : Activity() {
     }
 
     private fun base(title: String): LinearLayout {
-        val scroller = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
-        root = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 28)
             setBackgroundColor(bg)
         }
-        scroller.addView(root)
-        setContentView(scroller)
-        text(title, 25, white, true)
-        text("KHMER AI VIDEO EDITOR PRO  •  ANDROID", 11, cyan, true)
+        val frame = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(bg)
+        }
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(7, 14, 7, 12)
+            setBackgroundColor(Color.rgb(10, 28, 29))
+        }
+        val railParams = LinearLayout.LayoutParams((72 * resources.displayMetrics.density).toInt(), -1)
+        frame.addView(rail, railParams)
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(bg)
+            isFillViewport = true
+        }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 18, 14, 26)
+            setBackgroundColor(bg)
+        }
+        scroll.addView(root)
+        frame.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+        page.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(page)
+
+        fun nav(label: String, caption: String, selected: Boolean = false, click: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(3, 13, 3, 13)
+                setBackgroundColor(if (selected) Color.rgb(0, 137, 126) else Color.rgb(15, 43, 42))
+                setOnClickListener { click() }
+            }
+            val name = TextView(this).apply {
+                text = label
+                textSize = 22f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.WHITE else cyan)
+            }
+            val sub = TextView(this).apply {
+                text = caption
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(white)
+            }
+            item.addView(name)
+            item.addView(sub)
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.setMargins(0, 4, 0, 7)
+            rail.addView(item, lp)
+        }
+        nav("⚙", "01", title.contains("ការកំណត់") || title.contains("Backend")) { showSettings() }
+        nav("🎬", "02", title.contains("កម្មវិធីកែ") || title.contains("វីដេអូ")) { showHome() }
+        nav("✨", "03", title.contains("អក្សរ")) { showTextTools() }
+        nav("📁", "04", title.contains("ចំណងជើង") || title.contains("Export")) { showTitleTools() }
+        val spacer = View(this)
+        rail.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        nav("⌂", "Home", false) { showHome() }
+
+        text("🇰🇭  Khmer AI Translator Pro", 22, white, true)
+        text("VIDEO  •  AI  •  KHMER DUBBING", 11, cyan, true)
+        text(title, 19, cyan, true)
         return root
     }
 
