@@ -161,7 +161,7 @@ class MainActivity : Activity() {
         action("＋ ជ្រើសរើសវីដេអូ") { pickVideo() }
         card("② បកប្រែសំឡេង AI", "ស្គាល់ភាសាដើម → បកប្រែជាខ្មែរ → បង្កើតសំឡេងខ្មែរ")
         action("ចាប់ផ្តើមបកប្រែ និងដាក់សំឡេង") {
-            Toast.makeText(this, "ត្រូវភ្ជាប់ API និងមុខងារ AI នៅ Backend មុនពេលដំណើរការបកប្រែពិត", Toast.LENGTH_LONG).show()
+            startTranslationJob()
         }
         card("③ ប្រវត្តិវីដេអូ", "ប្រវត្តិជ្រើសរើសវីដេអូត្រូវបានរក្សាទុកក្នុងទូរសព្ទ")
         if (history.isEmpty()) {
@@ -176,9 +176,160 @@ class MainActivity : Activity() {
         }
         card("④ ទាញយក និងរក្សាទុក", "រក្សាទុកវីដេអូដែលបានបកប្រែជាទម្រង់ MP4 និង Subtitle SRT")
         action("ទាញយក MP4 ទៅក្នុងទូរសព្ទ") {
-            Toast.makeText(this, "មិនទាន់មានឯកសារ MP4 លទ្ធផលទេ។ ត្រូវភ្ជាប់ AI processing និង MP4 rendering នៅ Backend ជាមុន។", Toast.LENGTH_LONG).show()
+            downloadTranslatedMp4()
         }
         text("ចំណាំ៖ ការជ្រើសរើសវីដេអូ និងប្រវត្តិអាចប្រើបានក្នុងទូរសព្ទ។ ការបកប្រែសំឡេងស្វ័យប្រវត្តិ និងការបង្កើត MP4 ត្រូវការភ្ជាប់ Backend បន្ថែម។", 11, muted)
+    }
+
+    private fun startTranslationJob() {
+        val video = selectedVideo
+        if (video == null) {
+            Toast.makeText(this, "សូមជ្រើសរើសវីដេអូជាមុន", Toast.LENGTH_LONG).show()
+            return
+        }
+        val baseUrl = prefs.getString("backend_url", "")!!.trim().trimEnd('/')
+        if (!baseUrl.startsWith("https://")) {
+            Toast.makeText(this, "សូមបញ្ចូល Backend HTTPS URL ក្នុងការកំណត់ជាមុន", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "កំពុងផ្ញើវីដេអូទៅ Backend...", Toast.LENGTH_LONG).show()
+        Thread {
+            try {
+                val boundary = "----KhmerAI" + System.currentTimeMillis()
+                val connection = (URL("$baseUrl/v1/jobs").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 30000
+                    readTimeout = 6 * 60 * 60 * 1000
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    setRequestProperty("Accept", "application/json")
+                    setChunkedStreamingMode(1024 * 1024)
+                }
+                val output = connection.outputStream
+                fun field(name: String, value: String) {
+                    output.write("--$boundary\\r\\n".toByteArray())
+                    output.write("Content-Disposition: form-data; name=\"$name\"\\r\\n\\r\\n".toByteArray())
+                    output.write(value.toByteArray(Charsets.UTF_8))
+                    output.write("\\r\\n".toByteArray())
+                }
+                val fileName = getVideoDisplayName(video).removePrefix("បានជ្រើសរើស៖ ")
+                    .replace("\"", "").ifBlank { "video.mp4" }
+                output.write("--$boundary\\r\\n".toByteArray())
+                output.write("Content-Disposition: form-data; name=\"video\"; filename=\"$fileName\"\\r\\n".toByteArray())
+                output.write("Content-Type: video/mp4\\r\\n\\r\\n".toByteArray())
+                contentResolver.openInputStream(video)?.use { input ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                } ?: throw Exception("មិនអាចអានឯកសារវីដេអូបាន")
+                output.write("\\r\\n".toByteArray())
+                val options = org.json.JSONObject().apply {
+                    put("target_language", prefs.getString("target_language", "Khmer"))
+                    put("source_language", prefs.getString("source_language", "auto"))
+                    put("female_voice", prefs.getString("female_voice", "km-KH-SreymomNeural"))
+                    put("male_voice", prefs.getString("male_voice", "km-KH-PisethNeural"))
+                    put("voice_speed", prefs.getString("voice_speed", "1.0"))
+                    put("export_srt", prefs.getBoolean("export_srt", true))
+                    put("replace_foreign_text", prefs.getBoolean("replace_text", true))
+                    put("blur_original_text", prefs.getBoolean("blur_old", true))
+                    put("manual_khmer_text", prefs.getString("manual_khmer_text", ""))
+                }.toString()
+                field("options", options)
+                output.write("--$boundary--\\r\\n".toByteArray())
+                output.flush()
+                output.close()
+                val code = connection.responseCode
+                val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                connection.disconnect()
+                if (code !in 200..299) throw Exception("Backend HTTP $code: $responseText")
+                val job = org.json.JSONObject(responseText)
+                val jobId = job.optString("job_id", job.optString("id", ""))
+                if (jobId.isBlank()) throw Exception("Backend មិនបានផ្ញើ job_id ត្រឡប់មកវិញ")
+                addHistoryItem("ការងារ AI: $jobId")
+                runOnUiThread { Toast.makeText(this, "បានផ្ញើវីដេអូរួច។ កំពុងដំណើរការ...", Toast.LENGTH_LONG).show() }
+                pollTranslationJob(baseUrl, jobId)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "បកប្រែមិនទាន់បាន៖ ${e.message ?: "Network error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun addHistoryItem(item: String) {
+        history.remove(item)
+        history.add(0, item)
+        while (history.size > 20) history.removeAt(history.lastIndex)
+        prefs.edit().putString("video_history", history.joinToString("\\n")).apply()
+    }
+
+    private fun pollTranslationJob(baseUrl: String, jobId: String) {
+        try {
+            val safeId = java.net.URLEncoder.encode(jobId, "UTF-8")
+            val deadline = System.currentTimeMillis() + 6L * 60L * 60L * 1000L
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(8000)
+                val conn = (URL("$baseUrl/v1/jobs/$safeId").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                if (code !in 200..299) throw Exception("ពិនិត្យការងារ HTTP $code: $body")
+                val state = org.json.JSONObject(body)
+                val status = state.optString("status", "processing").lowercase()
+                if (status in listOf("completed", "complete", "succeeded", "success", "done")) {
+                    runOnUiThread {
+                        Toast.makeText(this, "ការបកប្រែរួចរាល់! អាចទាញយក MP4 បាន", Toast.LENGTH_LONG).show()
+                    }
+                    return
+                }
+                if (status in listOf("failed", "error", "cancelled")) {
+                    throw Exception(state.optString("error", state.optString("message", "ការងារ AI បរាជ័យ")))
+                }
+            }
+            throw Exception("ការងារនៅតែដំណើរការ។ សូមពិនិត្យប្រវត្តិម្ដងទៀតនៅពេលក្រោយ")
+        } catch (e: Exception) {
+            runOnUiThread {
+                Toast.makeText(this, "ស្ថានភាពការងារ៖ ${e.message ?: "មិនស្គាល់"}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun downloadTranslatedMp4() {
+        val jobId = history.firstOrNull { it.startsWith("ការងារ AI: ") }?.removePrefix("ការងារ AI: ")
+        if (jobId.isNullOrBlank()) {
+            Toast.makeText(this, "មិនទាន់មានការងារបកប្រែទេ", Toast.LENGTH_LONG).show()
+            return
+        }
+        val baseUrl = prefs.getString("backend_url", "")!!.trim().trimEnd('/')
+        if (!baseUrl.startsWith("https://")) {
+            Toast.makeText(this, "សូមកំណត់ Backend HTTPS URL ជាមុន", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val safeId = java.net.URLEncoder.encode(jobId, "UTF-8")
+            val request = android.app.DownloadManager.Request(Uri.parse("$baseUrl/v1/jobs/$safeId/download"))
+                .setTitle("Khmer AI - វីដេអូ MP4")
+                .setDescription("កំពុងទាញយកវីដេអូដែលបានបកប្រែ")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "KhmerAI-${System.currentTimeMillis()}.mp4")
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+            val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+            manager.enqueue(request)
+            Toast.makeText(this, "បានដាក់សំណើទាញយក។ សូមមើលក្នុង Downloads", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "ទាញយកមិនបាន៖ ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun pickVideo() {
