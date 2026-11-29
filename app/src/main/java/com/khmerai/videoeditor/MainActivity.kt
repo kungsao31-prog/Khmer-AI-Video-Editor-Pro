@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -21,6 +22,7 @@ class MainActivity : Activity() {
     private val muted = Color.rgb(154, 169, 194)
     private val prefs by lazy { getSharedPreferences("editor_settings", MODE_PRIVATE) }
     private var selectedVideo: Uri? = null
+    private val history = mutableListOf<String>()
     private lateinit var root: LinearLayout
     private lateinit var videoLabel: TextView
 
@@ -28,7 +30,17 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        selectedVideo = prefs.getString("last_video_uri", null)?.let { Uri.parse(it) }
+        history.addAll(prefs.getString("video_history", "")!!.split("\n").filter { it.isNotBlank() })
         showHome()
+    }
+
+    private fun rounded(fill: Int, stroke: Int = Color.TRANSPARENT, radius: Float = 22f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius * resources.displayMetrics.density
+            if (stroke != Color.TRANSPARENT) setStroke((1.2f * resources.displayMetrics.density).toInt(), stroke)
+        }
     }
 
     private fun base(title: String): LinearLayout {
@@ -44,7 +56,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             setPadding(7, 14, 7, 12)
-            setBackgroundColor(Color.rgb(10, 28, 29))
+            background = rounded(Color.rgb(8, 29, 27), Color.rgb(69, 133, 124), 26f)
         }
         val railParams = LinearLayout.LayoutParams((72 * resources.displayMetrics.density).toInt(), -1)
         frame.addView(rail, railParams)
@@ -56,7 +68,7 @@ class MainActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14, 18, 14, 26)
-            setBackgroundColor(bg)
+            setBackgroundColor(Color.rgb(5, 24, 23))
         }
         scroll.addView(root)
         frame.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
@@ -68,7 +80,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(3, 13, 3, 13)
-                setBackgroundColor(if (selected) Color.rgb(0, 137, 126) else Color.rgb(15, 43, 42))
+                background = rounded(if (selected) Color.rgb(0, 137, 126) else Color.rgb(15, 43, 42), if (selected) cyan else Color.rgb(105, 153, 145), 20f)
                 setOnClickListener { click() }
             }
             val name = TextView(this).apply {
@@ -115,8 +127,8 @@ class MainActivity : Activity() {
     private fun card(title: String, subtitle: String? = null) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(15, 12, 15, 12)
-            setBackgroundColor(panel)
+            setPadding(17, 15, 17, 15)
+            background = rounded(Color.rgb(15, 34, 32), Color.rgb(67, 133, 123), 25f)
         }
         val heading = TextView(this).apply {
             text = title; textSize = 16f; setTextColor(white)
@@ -133,7 +145,8 @@ class MainActivity : Activity() {
     private fun action(label: String, onClick: () -> Unit) {
         val b = Button(this).apply {
             text = label; setTextColor(Color.rgb(4, 22, 32))
-            setBackgroundColor(cyan); isAllCaps = false; textSize = 14f
+            background = rounded(Color.rgb(0, 171, 145), Color.rgb(67, 230, 205), 18f)
+            isAllCaps = false; textSize = 14f
             setOnClickListener { onClick() }
         }
         val lp = LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 7, 0, 4)
@@ -141,21 +154,31 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        base("កម្មវិធីកែវីដេអូ AI")
-        text("បកប្រែ • ដាក់សំឡេងខ្មែរ • ជំនួសអក្សរលើវីដេអូ", 14, muted)
-        card("១. ជ្រើសរើសវីដេអូ", "ជ្រើស MP4 ឬវីដេអូពីទូរសព្ទ")
+        base("Khmer AI Translator Pro")
+        text("បកប្រែ • ដាក់សំឡេងខ្មែរ • រក្សាទុក MP4", 14, muted)
+        card("① ជ្រើសរើសវីដេអូ", "ជ្រើសរើស MP4 ឬវីដេអូពីក្នុងទូរសព្ទ")
         videoLabel = text(selectedVideo?.let { getVideoDisplayName(it) } ?: "មិនទាន់បានជ្រើសរើសវីដេអូ", 13, white)
         action("＋ ជ្រើសរើសវីដេអូ") { pickVideo() }
-        card("២. AI ចាប់អក្សរបរទេស", "OCR → បកប្រែខ្មែរ → លុប/ព្រិលអក្សរចាស់ → ដាក់អក្សរខ្មែរជំនួស")
-        action("កំណត់ការជំនួសអក្សរ") { showTextTools() }
-        card("៣. ចំណងជើងរឿង", "ដាក់ចំណងជើងនៅផ្នែកខាងលើវីដេអូ")
-        action("កែចំណងជើងរឿង") { showTitleTools() }
-        card("៤. សំឡេង និងការនាំចេញ", "សំឡេងខ្មែរ • ល្បឿនរហូតដល់ 2x • MP4 • SRT")
-        action("បើកការកំណត់ AI និងសំឡេង") { showSettings() }
-        action("ចាប់ផ្តើមដំណើរការ") {
-            Toast.makeText(this, "មុខងារបកប្រែ/OCR និង MP4 rendering ត្រូវភ្ជាប់ AI backend ជាមុន", Toast.LENGTH_LONG).show()
+        card("② បកប្រែសំឡេង AI", "ស្គាល់ភាសាដើម → បកប្រែជាខ្មែរ → បង្កើតសំឡេងខ្មែរ")
+        action("ចាប់ផ្តើមបកប្រែ និងដាក់សំឡេង") {
+            Toast.makeText(this, "ត្រូវភ្ជាប់ API និងមុខងារ AI នៅ Backend មុនពេលដំណើរការបកប្រែពិត", Toast.LENGTH_LONG).show()
         }
-        text("កំណែដំបូង៖ ផ្ទាំងកម្មវិធី និងការជ្រើសវីដេអូ។ មុខងារ AI ត្រូវភ្ជាប់សេវាកម្ម backend មុនប្រើផលិតកម្ម។", 11, muted)
+        card("③ ប្រវត្តិវីដេអូ", "ប្រវត្តិជ្រើសរើសវីដេអូត្រូវបានរក្សាទុកក្នុងទូរសព្ទ")
+        if (history.isEmpty()) {
+            text("មិនទាន់មានប្រវត្តិវីដេអូទេ", 12, muted)
+        } else {
+            history.take(8).forEachIndexed { index, item -> text("${index + 1}. $item", 12, white) }
+        }
+        action("សម្អាតប្រវត្តិ") {
+            history.clear()
+            prefs.edit().putString("video_history", "").apply()
+            showHome()
+        }
+        card("④ ទាញយក និងរក្សាទុក", "រក្សាទុកវីដេអូដែលបានបកប្រែជាទម្រង់ MP4 និង Subtitle SRT")
+        action("ទាញយក MP4 ទៅក្នុងទូរសព្ទ") {
+            Toast.makeText(this, "មិនទាន់មានឯកសារ MP4 លទ្ធផលទេ។ ត្រូវភ្ជាប់ AI processing និង MP4 rendering នៅ Backend ជាមុន។", Toast.LENGTH_LONG).show()
+        }
+        text("ចំណាំ៖ ការជ្រើសរើសវីដេអូ និងប្រវត្តិអាចប្រើបានក្នុងទូរសព្ទ។ ការបកប្រែសំឡេងស្វ័យប្រវត្តិ និងការបង្កើត MP4 ត្រូវការភ្ជាប់ Backend បន្ថែម។", 11, muted)
     }
 
     private fun pickVideo() {
@@ -191,6 +214,12 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK && data?.data != null) {
                 val uri = data.data!!
                 selectedVideo = uri
+                prefs.edit().putString("last_video_uri", uri.toString()).apply()
+                val display = getVideoDisplayName(uri)
+                history.remove(display)
+                history.add(0, display)
+                while (history.size > 20) history.removeAt(history.lastIndex)
+                prefs.edit().putString("video_history", history.joinToString("\n")).apply()
                 try {
                     val grantedFlags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     if ((data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
