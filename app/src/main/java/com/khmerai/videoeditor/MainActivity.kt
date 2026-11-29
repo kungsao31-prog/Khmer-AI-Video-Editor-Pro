@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
         base("កម្មវិធីកែវីដេអូ AI")
         text("បកប្រែ • ដាក់សំឡេងខ្មែរ • ជំនួសអក្សរលើវីដេអូ", 14, muted)
         card("១. ជ្រើសរើសវីដេអូ", "ជ្រើស MP4 ឬវីដេអូពីទូរសព្ទ")
-        videoLabel = text(selectedVideo?.lastPathSegment ?: "មិនទាន់បានជ្រើសរើសវីដេអូ", 13, white)
+        videoLabel = text(selectedVideo?.let { getVideoDisplayName(it) } ?: "មិនទាន់បានជ្រើសរើសវីដេអូ", 13, white)
         action("＋ ជ្រើសរើសវីដេអូ") { pickVideo() }
         card("២. AI ចាប់អក្សរបរទេស", "OCR → បកប្រែខ្មែរ → លុប/ព្រិលអក្សរចាស់ → ដាក់អក្សរខ្មែរជំនួស")
         action("កំណត់ការជំនួសអក្សរ") { showTextTools() }
@@ -101,18 +102,50 @@ class MainActivity : Activity() {
 
     private fun pickVideo() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        startActivityForResult(i, 1001)
+        try {
+            startActivityForResult(i, 1001)
+        } catch (e: Exception) {
+            Toast.makeText(this, "មិនអាចបើកជ្រើសរើសវីដេអូបាន៖ " + (e.message ?: "Error"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun getVideoDisplayName(uri: Uri): String {
+        var displayName = uri.lastPathSegment ?: "វីដេអូដែលបានជ្រើសរើស"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0) displayName = cursor.getString(nameIndex) ?: displayName
+                }
+            }
+        } catch (_: Exception) { }
+        return "បានជ្រើសរើស៖ " + displayName
     }
 
     @Deprecated("Legacy callback retained for broad Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1001 && resultCode == RESULT_OK) {
-            selectedVideo = data?.data
-            selectedVideo?.let { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            showHome()
+        if (requestCode == 1001) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                selectedVideo = uri
+                try {
+                    val grantedFlags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if ((data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                        contentResolver.takePersistableUriPermission(uri, grantedFlags)
+                    }
+                } catch (_: SecurityException) {
+                    // Some document providers grant temporary access only.
+                } catch (_: Exception) { }
+                showHome()
+                Toast.makeText(this, "បានជ្រើសរើសវីដេអូរួចរាល់", Toast.LENGTH_SHORT).show()
+            } else if (resultCode == RESULT_CANCELED) {
+                Toast.makeText(this, "អ្នកបានបោះបង់ការជ្រើសរើសវីដេអូ", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
