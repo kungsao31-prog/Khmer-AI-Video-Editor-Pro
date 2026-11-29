@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val history = mutableListOf<String>()
     private lateinit var root: LinearLayout
     private lateinit var videoLabel: TextView
+    private var videoPreview: VideoView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,6 +160,41 @@ class MainActivity : Activity() {
         card("① ជ្រើសរើសវីដេអូ", "ជ្រើសរើស MP4 ឬវីដេអូពីក្នុងទូរសព្ទ")
         videoLabel = text(selectedVideo?.let { getVideoDisplayName(it) } ?: "មិនទាន់បានជ្រើសរើសវីដេអូ", 13, white)
         action("＋ ជ្រើសរើសវីដេអូ") { pickVideo() }
+
+        // Video preview is placed immediately below the video picker.
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(10, 10, 10, 10)
+            background = rounded(Color.rgb(8, 29, 27), Color.rgb(69, 133, 124), 18f)
+        }
+        val previewParams = LinearLayout.LayoutParams(-1, (220 * resources.displayMetrics.density).toInt())
+        previewParams.setMargins(0, 8, 0, 12)
+        root.addView(previewCard, previewParams)
+        if (selectedVideo != null) {
+            val player = VideoView(this)
+            videoPreview = player
+            previewCard.addView(player, LinearLayout.LayoutParams(-1, -1))
+            player.setVideoURI(selectedVideo)
+            player.setOnPreparedListener { mediaPlayer ->
+                mediaPlayer.isLooping = false
+                player.seekTo(1)
+            }
+            player.setOnErrorListener { _, _, _ ->
+                Toast.makeText(this, "មិនអាចបង្ហាញវីដេអូនេះបានទេ សូមជ្រើសរើស MP4 ម្តងទៀត", Toast.LENGTH_LONG).show()
+                true
+            }
+            val controls = MediaController(this)
+            controls.setAnchorView(player)
+            player.setMediaController(controls)
+        } else {
+            previewCard.addView(TextView(this).apply {
+                text = "🎬\\nផ្ទាំងបង្ហាញវីដេអូ\\nសូមជ្រើសរើសវីដេអូ ដើម្បីមើលនៅទីនេះ"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(muted)
+            }, LinearLayout.LayoutParams(-1, -1))
+        }
         card("② បកប្រែសំឡេង AI", "ស្គាល់ភាសាដើម → បកប្រែជាខ្មែរ → បង្កើតសំឡេងខ្មែរ")
         action("ចាប់ផ្តើមបកប្រែ និងដាក់សំឡេង") {
             startTranslationJob()
