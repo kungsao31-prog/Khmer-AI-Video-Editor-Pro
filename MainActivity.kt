@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private var selectedVideo: Uri? = null
     private lateinit var root: LinearLayout
     private lateinit var videoLabel: TextView
+    private var videoPreview: VideoView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +88,40 @@ class MainActivity : Activity() {
         card("១. ជ្រើសរើសវីដេអូ", "ជ្រើស MP4 ឬវីដេអូពីទូរសព្ទ")
         videoLabel = text(selectedVideo?.lastPathSegment ?: "មិនទាន់បានជ្រើសរើសវីដេអូ", 13, white)
         action("＋ ជ្រើសរើសវីដេអូ") { pickVideo() }
+
+        // Preview the selected video directly beneath the picker.
+        val previewFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(10, 10, 10, 10)
+            setBackgroundColor(panel)
+        }
+        val previewParams = LinearLayout.LayoutParams(-1, dp(220))
+        previewParams.setMargins(0, 6, 0, 8)
+        root.addView(previewFrame, previewParams)
+        if (selectedVideo != null) {
+            val player = VideoView(this)
+            videoPreview = player
+            previewFrame.addView(player, LinearLayout.LayoutParams(-1, -1))
+            player.setVideoURI(selectedVideo)
+            player.setOnPreparedListener { media ->
+                media.isLooping = false
+                player.seekTo(1)
+            }
+            player.setOnErrorListener { _, _, _ ->
+                Toast.makeText(this, "មិនអាចបង្ហាញវីដេអូនេះបានទេ សូមជ្រើស MP4 ផ្សេង", Toast.LENGTH_LONG).show()
+                true
+            }
+            val controls = MediaController(this)
+            controls.setAnchorView(player)
+            player.setMediaController(controls)
+        } else {
+            previewFrame.addView(TextView(this).apply {
+                text = "🎬\nផ្ទាំងបង្ហាញវីដេអូ\nសូមចុច «ជ្រើសរើសវីដេអូ» ដើម្បីបញ្ចូល និងមើលវីដេអូ"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(muted)
+            }, LinearLayout.LayoutParams(-1, -1))
+        }
         card("២. AI ចាប់អក្សរបរទេស", "OCR → បកប្រែខ្មែរ → លុប/ព្រិលអក្សរចាស់ → ដាក់អក្សរខ្មែរជំនួស")
         action("កំណត់ការជំនួសអក្សរ") { showTextTools() }
         card("៣. ចំណងជើងរឿង", "ដាក់ចំណងជើងនៅផ្នែកខាងលើវីដេអូ")
@@ -98,6 +133,8 @@ class MainActivity : Activity() {
         }
         text("កំណែដំបូង៖ ផ្ទាំងកម្មវិធី និងការជ្រើសវីដេអូ។ មុខងារ AI ត្រូវភ្ជាប់សេវាកម្ម backend មុនប្រើផលិតកម្ម។", 11, muted)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun pickVideo() {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
