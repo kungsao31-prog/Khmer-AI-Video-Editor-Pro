@@ -207,16 +207,16 @@ class MainActivity : Activity() {
                 }
                 val output = connection.outputStream
                 fun field(name: String, value: String) {
-                    output.write("--$boundary\\r\\n".toByteArray())
-                    output.write("Content-Disposition: form-data; name=\"$name\"\\r\\n\\r\\n".toByteArray())
+                    output.write("--$boundary\r\n".toByteArray())
+                    output.write("Content-Disposition: form-data; name=\"$name\"\r\n\r\n".toByteArray())
                     output.write(value.toByteArray(Charsets.UTF_8))
-                    output.write("\\r\\n".toByteArray())
+                    output.write("\r\n".toByteArray())
                 }
                 val fileName = getVideoDisplayName(video).removePrefix("បានជ្រើសរើស៖ ")
                     .replace("\"", "").ifBlank { "video.mp4" }
-                output.write("--$boundary\\r\\n".toByteArray())
-                output.write("Content-Disposition: form-data; name=\"video\"; filename=\"$fileName\"\\r\\n".toByteArray())
-                output.write("Content-Type: video/mp4\\r\\n\\r\\n".toByteArray())
+                output.write("--$boundary\r\n".toByteArray())
+                output.write("Content-Disposition: form-data; name=\"video\"; filename=\"$fileName\"\r\n".toByteArray())
+                output.write("Content-Type: video/mp4\r\n\r\n".toByteArray())
                 contentResolver.openInputStream(video)?.use { input ->
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
                         output.write(buffer, 0, count)
                     }
                 } ?: throw Exception("មិនអាចអានឯកសារវីដេអូបាន")
-                output.write("\\r\\n".toByteArray())
+                output.write("\r\n".toByteArray())
                 val options = org.json.JSONObject().apply {
                     put("target_language", prefs.getString("target_language", "Khmer"))
                     put("source_language", prefs.getString("source_language", "auto"))
@@ -238,7 +238,7 @@ class MainActivity : Activity() {
                     put("manual_khmer_text", prefs.getString("manual_khmer_text", ""))
                 }.toString()
                 field("options", options)
-                output.write("--$boundary--\\r\\n".toByteArray())
+                output.write("--$boundary--\r\n".toByteArray())
                 output.flush()
                 output.close()
                 val code = connection.responseCode
@@ -264,7 +264,7 @@ class MainActivity : Activity() {
         history.remove(item)
         history.add(0, item)
         while (history.size > 20) history.removeAt(history.lastIndex)
-        prefs.edit().putString("video_history", history.joinToString("\\n")).apply()
+        prefs.edit().putString("video_history", history.joinToString("\n")).apply()
     }
 
     private fun pollTranslationJob(baseUrl: String, jobId: String) {
