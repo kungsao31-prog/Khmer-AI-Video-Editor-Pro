@@ -4,6 +4,8 @@
     <application
         android:allowBackup="false"
         android:label="Khmer Video Editor Pro"
+        android:icon="@drawable/splash_icon"
+        android:roundIcon="@drawable/splash_icon"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
         <activity
