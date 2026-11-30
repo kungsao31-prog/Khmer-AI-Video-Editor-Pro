@@ -26,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var videoLabel: TextView
     private var videoPreview: VideoView? = null
+    private var progressBar: ProgressBar? = null
+    private var progressText: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,6 +197,34 @@ class MainActivity : Activity() {
                 setTextColor(muted)
             }, LinearLayout.LayoutParams(-1, -1))
         }
+        // Separate result preview panel: the original video remains above.
+        card("វីដេអូទី២៖ លទ្ធផលបកប្រែរួច", "ផ្ទាំងនេះសម្រាប់បង្ហាញ MP4 ដែល Backend បកប្រែរួច")
+        val translatedPreviewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(10, 10, 10, 10)
+            background = rounded(Color.rgb(8, 29, 27), Color.rgb(69, 133, 124), 18f)
+        }
+        val translatedPreviewParams = LinearLayout.LayoutParams(-1, (220 * resources.displayMetrics.density).toInt())
+        translatedPreviewParams.setMargins(0, 8, 0, 12)
+        root.addView(translatedPreviewCard, translatedPreviewParams)
+        translatedPreviewCard.addView(TextView(this).apply {
+            text = "🎞️\\nផ្ទាំងវីដេអូបកប្រែរួច\\nលទ្ធផលនឹងបង្ហាញនៅទីនេះ បន្ទាប់ពី Backend បញ្ចប់"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(-1, -1))
+
+        card("ភាគរយដំណើរការ", "តាមដានការផ្ញើ និងការបកប្រែវីដេអូ")
+        progressText = text("0% — មិនទាន់ចាប់ផ្តើម", 14, cyan, true)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(cyan)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(panel)
+        }
+        root.addView(progressBar, LinearLayout.LayoutParams(-1, (12 * resources.displayMetrics.density).toInt()))
+
         card("② បកប្រែសំឡេង AI", "ស្គាល់ភាសាដើម → បកប្រែជាខ្មែរ → បង្កើតសំឡេងខ្មែរ")
         action("ចាប់ផ្តើមបកប្រែ និងដាក់សំឡេង") {
             startTranslationJob()
@@ -228,6 +258,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "សូមបញ្ចូល Backend HTTPS URL ក្នុងការកំណត់ជាមុន", Toast.LENGTH_LONG).show()
             return
         }
+        runOnUiThread { updateProgress(3, "កំពុងផ្ញើវីដេអូទៅ Backend...") }
         Toast.makeText(this, "កំពុងផ្ញើវីដេអូទៅ Backend...", Toast.LENGTH_LONG).show()
         Thread {
             try {
@@ -286,7 +317,7 @@ class MainActivity : Activity() {
                 val jobId = job.optString("job_id", job.optString("id", ""))
                 if (jobId.isBlank()) throw Exception("Backend មិនបានផ្ញើ job_id ត្រឡប់មកវិញ")
                 addHistoryItem("ការងារ AI: $jobId")
-                runOnUiThread { Toast.makeText(this, "បានផ្ញើវីដេអូរួច។ កំពុងដំណើរការ...", Toast.LENGTH_LONG).show() }
+                runOnUiThread { updateProgress(5, "បានផ្ញើវីដេអូរួច — កំពុងបកប្រែ..."); Toast.makeText(this, "បានផ្ញើវីដេអូរួច។ កំពុងដំណើរការ...", Toast.LENGTH_LONG).show() }
                 pollTranslationJob(baseUrl, jobId)
             } catch (e: Exception) {
                 runOnUiThread {
@@ -294,6 +325,12 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun updateProgress(value: Int, message: String) {
+        val safe = value.coerceIn(0, 100)
+        progressBar?.progress = safe
+        progressText?.text = "$safe% — $message"
     }
 
     private fun addHistoryItem(item: String) {
@@ -322,8 +359,11 @@ class MainActivity : Activity() {
                 if (code !in 200..299) throw Exception("ពិនិត្យការងារ HTTP $code: $body")
                 val state = org.json.JSONObject(body)
                 val status = state.optString("status", "processing").lowercase()
+                val pct = state.optInt("progress_percent", state.optInt("progress", -1))
+                if (pct >= 0) runOnUiThread { updateProgress(pct.coerceIn(0, 99), "កំពុងបកប្រែ...") }
                 if (status in listOf("completed", "complete", "succeeded", "success", "done")) {
                     runOnUiThread {
+                        updateProgress(100, "បកប្រែរួចរាល់ — អាចទាញយក MP4")
                         Toast.makeText(this, "ការបកប្រែរួចរាល់! អាចទាញយក MP4 បាន", Toast.LENGTH_LONG).show()
                     }
                     return
