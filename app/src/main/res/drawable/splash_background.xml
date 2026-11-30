@@ -1,0 +1,14 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#00D8E8" android:centerColor="#075BEA" android:endColor="#10005C" android:type="linear"/>
+        </shape>
+    </item>
+    <item android:gravity="top">
+        <shape android:shape="rectangle">
+            <size android:height="120dp"/>
+            <gradient android:angle="45" android:startColor="#FFF2A600" android:endColor="#0000C8FF" android:type="linear"/>
+        </shape>
+    </item>
+    <item android:drawable="@drawable/splash_icon" android:gravity="center"/>
+</layer-list>
