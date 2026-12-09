@@ -486,6 +486,12 @@
     .clip-card strong { display:block; font-size:12px; margin-top:5px; }
     .clip-card small { display:block; color:#94a3b8; font-size:10px; }
     .clip-empty { color:#94a3b8; font-size:11px; padding:8px 2px; }
+    .episode-panel{background:linear-gradient(145deg,#111827,#18263d);border:1px solid rgba(56,189,248,.4);border-radius:14px;padding:12px;margin:10px 0}
+    .episode-row{display:flex;align-items:center;gap:8px;background:#0b1424;border:1px solid #293b56;border-radius:10px;padding:8px;margin-top:7px}
+    .episode-num{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;background:#164e63;color:#a5f3fc;font-weight:700;flex-shrink:0}
+    .episode-info{flex:1;min-width:0}.episode-info strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}.episode-info small{display:block;color:#94a3b8;font-size:10px}
+    .episode-buttons{display:flex;gap:4px}.episode-buttons button{padding:5px 7px;min-width:28px}
+    .episode-status{color:#a5f3fc;font-size:11px;margin-top:8px}.episode-progress{height:7px;background:#26364f;border-radius:9px;overflow:hidden;margin-top:7px}.episode-progress>div{height:100%;width:0;background:linear-gradient(90deg,#06b6d4,#34d399)}
   </style>
 </head>
 <body>
@@ -554,6 +560,17 @@
       <div id="clipStrip" class="clip-strip"><div class="clip-empty">កង់វីដេអូនឹងបង្ហាញនៅទីនេះ។</div></div>
     </section>
 
+    <section class="episode-panel" id="episodeQueuePanel">
+      <div class="clip-tools-head"><span class="clip-tools-title">🎞️ ផ្ទាំងបញ្ចូលវគ្គដែលកាត់រួច</span><span class="pill-badge" id="episodeCountBadge">0 វគ្គ</span></div>
+      <p class="hint">ជ្រើសរើស MP4 ដែលបានកាត់រួចច្រើនឯកសារ ហើយរៀបលំដាប់វគ្គ ១ → ២ → ៣ រហូតដល់ចប់។</p>
+      <input id="episodeFilesInput" type="file" accept="video/*,.mp4,.mov,.webm" multiple style="display:none" onchange="addEpisodeFiles(this.files)">
+      <div class="clip-actions"><button type="button" class="accent small" onclick="document.getElementById('episodeFilesInput').click()">＋ បន្ថែមវីដេអូដែលកាត់រួច</button><button type="button" class="small" onclick="clearEpisodeQueue()">សម្អាតបញ្ជី</button></div>
+      <div id="episodeQueueList"><div class="clip-empty">មិនទាន់មានវគ្គទេ។</div></div>
+      <div class="episode-progress"><div id="episodeProgressBar"></div></div>
+      <div class="episode-status" id="episodeQueueStatus">រង់ចាំបញ្ចូលវគ្គ។</div>
+      <div class="clip-actions"><button type="button" class="success small" id="episodeStartBtn" onclick="startEpisodeBatch()">▶️ ដំណើរការតាមលំដាប់</button><button type="button" class="small" id="episodeStopBtn" onclick="stopEpisodeBatch()" disabled>បញ្ឈប់</button></div>
+      <p class="hint">ចំណាំ៖ កំណែនេះអាចរៀបលំដាប់ និងបើកវគ្គម្តងមួយៗសម្រាប់បកប្រែអក្សរខ្មែរ។ សំឡេងនិយាយខ្មែរ (TTS dubbing) និងការរួមវីដេអូទាំងអស់ជាឯកសារតែមួយ ត្រូវការភ្ជាប់សេវា TTS/Video backend បន្ថែម។</p>
+    </section>
     <!-- AUTOMATIC KHMER SUBTITLE STATUS & GENERATOR CARD -->
     <div class="auto-sub-banner" id="autoSubBanner">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
@@ -978,6 +995,9 @@
     let fullPortraitMode = true; // Default 9:16 ពេញ
     let videoClips = [];
     let activeClipIndex = -1;
+    let episodeQueue = [];
+    let episodeBatchRunning = false;
+    let episodeBatchStopRequested = false;
 
     // Tracked dynamic Chinese text bounding box (matches exact character length)
     let trackedBox = {
@@ -1193,6 +1213,55 @@
       }
     }
 
+    function addEpisodeFiles(files) {
+      const seen = new Set(episodeQueue.map(x => x.file.name + ":" + x.file.size + ":" + x.file.lastModified));
+      Array.from(files || []).forEach(file => {
+        if (!file || !(file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(file.name))) return;
+        const key = file.name + ":" + file.size + ":" + file.lastModified;
+        if (!seen.has(key)) episodeQueue.push({file, status:"រង់ចាំ"});
+        seen.add(key);
+      });
+      document.getElementById("episodeFilesInput").value = "";
+      renderEpisodeQueue();
+    }
+    function renderEpisodeQueue() {
+      const list = document.getElementById("episodeQueueList");
+      document.getElementById("episodeCountBadge").textContent = episodeQueue.length + " វគ្គ";
+      if (!episodeQueue.length) { list.innerHTML = '<div class="clip-empty">មិនទាន់មានវគ្គទេ។</div>'; return; }
+      list.innerHTML = episodeQueue.map((x,i) => `<div class="episode-row"><span class="episode-num">${i+1}</span><div class="episode-info"><strong>${escapeHtml(x.file.name)}</strong><small>${(x.file.size/1048576).toFixed(1)} MB • ${escapeHtml(x.status)}</small></div><div class="episode-buttons"><button onclick="moveEpisode(${i},-1)" ${i===0||episodeBatchRunning?"disabled":""}>↑</button><button onclick="moveEpisode(${i},1)" ${i===episodeQueue.length-1||episodeBatchRunning?"disabled":""}>↓</button><button onclick="removeEpisode(${i})" ${episodeBatchRunning?"disabled":""}>×</button></div></div>`).join("");
+    }
+    function moveEpisode(i,d) { const j=i+d; if(episodeBatchRunning||j<0||j>=episodeQueue.length)return; [episodeQueue[i],episodeQueue[j]]=[episodeQueue[j],episodeQueue[i]]; renderEpisodeQueue(); }
+    function removeEpisode(i) { if(episodeBatchRunning)return; episodeQueue.splice(i,1); renderEpisodeQueue(); }
+    function clearEpisodeQueue() { if(episodeBatchRunning)return; episodeQueue=[]; document.getElementById("episodeProgressBar").style.width="0%"; document.getElementById("episodeQueueStatus").textContent="បានសម្អាតបញ្ជី។"; renderEpisodeQueue(); }
+    function waitEpisodeMetadata() { return new Promise((resolve,reject)=>{ if(video.readyState>=1&&Number.isFinite(video.duration))return resolve(); const timer=setTimeout(()=>{clean();reject(new Error("ផ្ទុកវីដេអូមិនទាន់បាន"));},20000); const ok=()=>{clean();resolve();}; const bad=()=>{clean();reject(new Error("មិនអាចបើកវីដេអូនេះបាន"));}; const clean=()=>{clearTimeout(timer);video.removeEventListener("loadedmetadata",ok);video.removeEventListener("error",bad);}; video.addEventListener("loadedmetadata",ok,{once:true});video.addEventListener("error",bad,{once:true}); }); }
+    async function startEpisodeBatch() {
+      if(episodeBatchRunning)return;
+      if(!episodeQueue.length)return showToast("សូមបន្ថែមវគ្គជាមុនសិន");
+      if(!document.getElementById("geminiApiKeyInput").value.trim()){document.getElementById("quickKeyPrompt").style.display="block";return showToast("សូមបញ្ចូល Gemini API Key ជាមុនសិន");}
+      episodeBatchRunning=true; episodeBatchStopRequested=false;
+      document.getElementById("episodeStartBtn").disabled=true; document.getElementById("episodeStopBtn").disabled=false;
+      try {
+        for(let i=0;i<episodeQueue.length;i++){
+          if(episodeBatchStopRequested)break;
+          const item=episodeQueue[i]; item.status="កំពុងដំណើរការ"; renderEpisodeQueue();
+          document.getElementById("episodeQueueStatus").textContent=`កំពុងដំណើរការវគ្គ ${i+1}/${episodeQueue.length}: ${item.file.name}`;
+          currentVideoFile=item.file; currentVideoName=item.file.name.replace(/\.[^/.]+$/,""); subtitles=[];
+          video.src=URL.createObjectURL(item.file); document.getElementById("emptyStage").style.display="none";
+          await waitEpisodeMetadata();
+          fullPortraitMode=true; applyCanvasAspect(); trimStart=0; trimEnd=Number(video.duration.toFixed(1));
+          document.getElementById("trimStartInput").value=0; document.getElementById("trimEndInput").value=trimEnd; document.getElementById("seekSlider").max=video.duration; updateTrimLabels(); video.currentTime=0;
+          await autoGenerateKhmerSubtitles(true);
+          if(episodeBatchStopRequested)break;
+          if(!subtitles.length){item.status="បកប្រែមិនទាន់បាន";renderEpisodeQueue();continue;}
+          item.status="មានអក្សរខ្មែរ "+subtitles.length+" ឃ្លា"; renderEpisodeQueue();
+          document.getElementById("episodeProgressBar").style.width=Math.round(((i+1)/episodeQueue.length)*100)+"%";
+          document.getElementById("episodeQueueStatus").textContent=`បានបកប្រែអក្សរខ្មែរវគ្គ ${i+1}/${episodeQueue.length}។ សូមពិនិត្យ និង Export វគ្គនេះ រួចចុចដំណើរការម្តងទៀតសម្រាប់វគ្គបន្ទាប់។`;
+          break;
+        }
+      } catch(err) { document.getElementById("episodeQueueStatus").textContent="❌ "+err.message; }
+      finally { episodeBatchRunning=false; document.getElementById("episodeStartBtn").disabled=false; document.getElementById("episodeStopBtn").disabled=true; renderEpisodeQueue(); }
+    }
+    function stopEpisodeBatch(){episodeBatchStopRequested=true;document.getElementById("episodeQueueStatus").textContent="កំពុងបញ្ឈប់...";}
     function syncTextWithCover() {
       if (document.getElementById("linkTextToCover").checked) {
         const cy = document.getElementById("coverY").value;
