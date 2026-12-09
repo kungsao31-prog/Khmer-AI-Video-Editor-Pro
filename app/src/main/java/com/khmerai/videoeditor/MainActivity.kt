@@ -27,7 +27,6 @@ class MainActivity : Activity() {
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
         }
-
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -39,29 +38,24 @@ class MainActivity : Activity() {
                 fileChooserCallback = callback
 
                 return try {
-                    // Use Android's WebView-provided picker intent so MIME filters,
-                    // multiple selection, and returned content URIs match the HTML input.
-                    val pickerIntent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    // Launch the document provider directly. Do not wrap it in a chooser:
+                    // some Android 13 OEM pickers return a null data Intent from that wrapper.
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "video/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                            params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
                     }
-                    if (params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        pickerIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    }
-                    startActivityForResult(
-                        Intent.createChooser(pickerIntent, "ជ្រើសរើសវីដេអូ"),
-                        filePickerRequest
-                    )
+                    startActivityForResult(picker, filePickerRequest)
                     true
                 } catch (e: Exception) {
                     fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = null
-                    Toast.makeText(this@MainActivity, "មិនអាចបើកឯកសារវីដេអូបានទេ", Toast.LENGTH_LONG).show()
-                    false
+                    Toast.makeText(this@MainActivity, "មិនអាចបើក Gallery បានទេ", Toast.LENGTH_LONG).show()
+                    true
                 }
             }
         }
-
         setContentView(webView)
         webView.loadUrl("file:///android_asset/index.html")
     }
@@ -69,23 +63,21 @@ class MainActivity : Activity() {
     @Deprecated("Legacy file chooser callback for Android compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == filePickerRequest) {
-            val uris = if (resultCode == RESULT_OK && data != null) {
-                try {
-                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-                } catch (_: Exception) {
-                    val clip = data.clipData
-                    when {
-                        clip != null -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-                        data.data != null -> arrayOf(data.data!!)
-                        else -> null
-                    }
-                }
-            } else null
+        if (requestCode != filePickerRequest) return
 
-            fileChooserCallback?.onReceiveValue(uris)
-            fileChooserCallback = null
-        }
+        val selected = if (resultCode == RESULT_OK && data != null) {
+            val result = ArrayList<Uri>()
+            val clip = data.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) result.add(clip.getItemAt(i).uri)
+            } else {
+                data.data?.let { result.add(it) }
+            }
+            result.distinct().toTypedArray().takeIf { it.isNotEmpty() }
+        } else null
+
+        fileChooserCallback?.onReceiveValue(selected)
+        fileChooserCallback = null
     }
 
     @Suppress("DEPRECATION")
