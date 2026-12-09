@@ -1226,7 +1226,7 @@
         if (!seen.has(key)) episodeQueue.push({file, status:"រង់ចាំ"});
         seen.add(key);
       });
-      document.getElementById("episodeFilesInput").value = "";
+      // The queue shares #videoInput; do not access a nonexistent episodeFilesInput element.
       renderEpisodeQueue();
     }
     function renderEpisodeQueue() {
@@ -1300,6 +1300,7 @@
     // Video upload -> Full 9:16 + auto Chinese character blur + auto Khmer subtitles + auto story title in upper corner
     document.getElementById("videoInput").addEventListener("change", async (e) => {
       const selectedFiles = Array.from(e.target.files || []);
+      e.target.value = ""; // allow choosing the same video again
       const file = selectedFiles[0];
       if (!file) return;
       addEpisodeFiles(selectedFiles);
