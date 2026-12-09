@@ -474,6 +474,18 @@
       color: var(--muted);
       margin: 4px 0 0 0;
     }
+    .clip-tools { background:linear-gradient(145deg,#101b2c,#14243a); border:1px solid rgba(45,212,191,.45); border-radius:14px; padding:12px; margin:10px 0; }
+    .clip-tools-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .clip-tools-title { font-weight:700; color:#e6fffb; font-size:14px; }
+    .clip-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+    .clip-actions select { flex:1; min-width:105px; }
+    .clip-strip { display:flex; gap:9px; overflow-x:auto; padding:8px 2px 5px; scroll-snap-type:x mandatory; }
+    .clip-card { flex:0 0 116px; min-width:116px; background:#0b1424; border:1px solid #31445e; border-radius:11px; overflow:hidden; padding:6px; text-align:left; scroll-snap-align:start; color:#e2e8f0; }
+    .clip-card.active { border:2px solid #2dd4bf; box-shadow:0 0 0 2px rgba(45,212,191,.13); }
+    .clip-thumb { width:100%; aspect-ratio:9/12; object-fit:cover; background:#1e293b; border-radius:7px; display:block; }
+    .clip-card strong { display:block; font-size:12px; margin-top:5px; }
+    .clip-card small { display:block; color:#94a3b8; font-size:10px; }
+    .clip-empty { color:#94a3b8; font-size:11px; padding:8px 2px; }
   </style>
 </head>
 <body>
@@ -519,6 +531,28 @@
         </div>
       </div>
     </div>
+
+    <!-- Automatic clip splitting tray directly under the video preview -->
+    <section class="clip-tools" id="autoClipTools">
+      <div class="clip-tools-head">
+        <span class="clip-tools-title">✂️ កាត់វីដេអូជាកង់ៗស្វ័យប្រវត្តិ</span>
+        <span class="pill-badge" id="clipCountBadge">0 កង់</span>
+      </div>
+      <p class="hint">កម្មវិធីនឹងបែងចែកវីដេអូជាឈុតៗ បង្ហាញនៅខាងក្រោម។ ចុចលើកង់ណាមួយដើម្បីមើល ឬនាំចេញតែកង់នោះ។</p>
+      <div class="clip-actions">
+        <select id="clipDurationSelect" aria-label="រយៈពេលក្នុងមួយកង់">
+          <option value="15">១៥ វិនាទី / កង់</option>
+          <option value="30" selected>៣០ វិនាទី / កង់</option>
+          <option value="45">៤៥ វិនាទី / កង់</option>
+          <option value="60">១ នាទី / កង់</option>
+          <option value="90">១.៥ នាទី / កង់</option>
+        </select>
+        <button type="button" class="success small" onclick="splitVideoIntoClips(true)">✂️ កាត់ជាកង់ៗ</button>
+        <button type="button" class="accent small" id="translateClipsBtn" onclick="translateAllClips()">🌐 កាត់ + បកប្រែទាំងអស់</button>
+      </div>
+      <div id="clipSplitStatus" class="hint" style="margin-top:7px;">សូមដាក់វីដេអូជាមុនសិន។</div>
+      <div id="clipStrip" class="clip-strip"><div class="clip-empty">កង់វីដេអូនឹងបង្ហាញនៅទីនេះ។</div></div>
+    </section>
 
     <!-- AUTOMATIC KHMER SUBTITLE STATUS & GENERATOR CARD -->
     <div class="auto-sub-banner" id="autoSubBanner">
@@ -942,6 +976,8 @@
     let showGuideTimer = 0;
     let animFrameId = null;
     let fullPortraitMode = true; // Default 9:16 ពេញ
+    let videoClips = [];
+    let activeClipIndex = -1;
 
     // Tracked dynamic Chinese text bounding box (matches exact character length)
     let trackedBox = {
@@ -1053,6 +1089,110 @@
       return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     }
 
+    // Split the loaded source video into selectable time-range clips.
+    async function splitVideoIntoClips(showMessage = true) {
+      if (!video.src || !Number.isFinite(video.duration) || video.duration <= 0) {
+        if (showMessage) showToast("⚠️ សូមដាក់វីដេអូជាមុនសិន");
+        return;
+      }
+      const seconds = Math.max(5, Number(document.getElementById("clipDurationSelect").value) || 30);
+      const duration = video.duration;
+      const count = Math.ceil(duration / seconds);
+      if (count > 500) {
+        showToast("⚠️ វីដេអូវែងពេកសម្រាប់បែងចែកកង់ច្រើនជាង ៥០០");
+        return;
+      }
+      const previousTime = video.currentTime || 0;
+      videoClips = [];
+      for (let i = 0; i < count; i++) {
+        const start = Number((i * seconds).toFixed(2));
+        const end = Number(Math.min(duration, (i + 1) * seconds).toFixed(2));
+        videoClips.push({ index: i, start, end, thumbnail: "" });
+      }
+      activeClipIndex = videoClips.length ? 0 : -1;
+      renderClipStrip();
+      const status = document.getElementById("clipSplitStatus");
+      status.textContent = `បានបែងចែកជា ${videoClips.length} កង់ • ${formatTime(duration)} សរុប`;
+      // Capture a lightweight preview image for each clip without changing the final playback position.
+      const thumbCanvas = document.createElement("canvas");
+      thumbCanvas.width = 180;
+      thumbCanvas.height = 320;
+      const thumbCtx = thumbCanvas.getContext("2d");
+      for (let i = 0; i < videoClips.length; i++) {
+        const clip = videoClips[i];
+        try {
+          await new Promise(resolve => {
+            const onSeek = () => {
+              video.removeEventListener("seeked", onSeek);
+              try {
+                const vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
+                const scale = Math.max(thumbCanvas.width / vw, thumbCanvas.height / vh);
+                const sw = thumbCanvas.width / scale, sh = thumbCanvas.height / scale;
+                thumbCtx.clearRect(0, 0, thumbCanvas.width, thumbCanvas.height);
+                thumbCtx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, thumbCanvas.width, thumbCanvas.height);
+                clip.thumbnail = thumbCanvas.toDataURL("image/jpeg", 0.55);
+              } catch (_) {}
+              resolve();
+            };
+            video.addEventListener("seeked", onSeek, { once: true });
+            video.currentTime = Math.min(Math.max(0, clip.start + Math.min(0.5, (clip.end - clip.start) / 4)), Math.max(0, duration - 0.05));
+            if (Math.abs(video.currentTime - clip.start) < 0.01 && video.readyState >= 2) {
+              setTimeout(() => { if (!clip.thumbnail) onSeek(); }, 120);
+            }
+          });
+        } catch (_) {}
+        if (i % 4 === 0) renderClipStrip();
+      }
+      video.currentTime = Math.min(previousTime, Math.max(0, duration - 0.05));
+      renderClipStrip();
+      if (showMessage) showToast(`✂️ បានកាត់វីដេអូជា ${videoClips.length} កង់រួចរាល់!`);
+    }
+
+    function renderClipStrip() {
+      const strip = document.getElementById("clipStrip");
+      const badge = document.getElementById("clipCountBadge");
+      if (!strip || !badge) return;
+      badge.textContent = `${videoClips.length} កង់`;
+      if (!videoClips.length) {
+        strip.innerHTML = '<div class="clip-empty">កង់វីដេអូនឹងបង្ហាញនៅទីនេះ។</div>';
+        return;
+      }
+      strip.innerHTML = videoClips.map((clip, i) => `
+        <button type="button" class="clip-card ${i === activeClipIndex ? "active" : ""}" onclick="selectVideoClip(${i})">
+          ${clip.thumbnail ? `<img class="clip-thumb" src="${clip.thumbnail}" alt="Clip ${i + 1}">` : '<div class="clip-thumb"></div>'}
+          <strong>កង់ទី ${i + 1}</strong>
+          <small>${formatTime(clip.start)} – ${formatTime(clip.end)}</small>
+        </button>
+      `).join("");
+    }
+
+    function selectVideoClip(index) {
+      const clip = videoClips[index];
+      if (!clip) return;
+      activeClipIndex = index;
+      trimStart = clip.start;
+      trimEnd = clip.end;
+      document.getElementById("trimStartInput").value = trimStart;
+      document.getElementById("trimEndInput").value = trimEnd;
+      updateTrimLabels();
+      video.pause();
+      video.currentTime = Math.min(clip.start + 0.05, Math.max(0, video.duration - 0.05));
+      renderClipStrip();
+      showToast(`▶️ បានជ្រើសកង់ទី ${index + 1} • ${formatTime(clip.start)}–${formatTime(clip.end)}`);
+    }
+
+    async function translateAllClips() {
+      if (!video.src || !currentVideoFile) return showToast("⚠️ សូមដាក់វីដេអូជាមុនសិន");
+      if (!videoClips.length) await splitVideoIntoClips(false);
+      if (!videoClips.length) return;
+      document.getElementById("clipSplitStatus").textContent = `បានកាត់ជា ${videoClips.length} កង់។ កំពុងបកប្រែសំឡេងទាំងមូលជាកំណាត់ៗ...`;
+      // The existing AI translator processes the full audio in timed chunks and maps Khmer lines to the original timeline.
+      await autoGenerateKhmerSubtitles(true);
+      if (subtitles.length) {
+        document.getElementById("clipSplitStatus").textContent = `✅ បកប្រែរួចរាល់ ${subtitles.length} ឃ្លា សម្រាប់ ${videoClips.length} កង់។ ចុចកង់ណាមួយដើម្បីនាំចេញដោយឡែក។`;
+      }
+    }
+
     function syncTextWithCover() {
       if (document.getElementById("linkTextToCover").checked) {
         const cy = document.getElementById("coverY").value;
@@ -1111,6 +1251,9 @@
 
         trimStart = 0;
         trimEnd = Number(video.duration.toFixed(1));
+        videoClips = [];
+        activeClipIndex = -1;
+        await splitVideoIntoClips(false);
         document.getElementById("trimStartInput").value = 0;
         document.getElementById("trimEndInput").value = trimEnd;
         document.getElementById("seekSlider").max = video.duration;
