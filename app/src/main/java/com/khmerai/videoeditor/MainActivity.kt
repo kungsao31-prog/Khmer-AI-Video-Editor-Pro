@@ -16,6 +16,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(11, 17, 32)
         window.navigationBarColor = android.graphics.Color.rgb(11, 17, 32)
+
         webView = WebView(this)
         webView.settings.apply {
             javaScriptEnabled = true
@@ -26,27 +27,41 @@ class MainActivity : Activity() {
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
         }
+
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+            override fun onShowFileChooser(
+                view: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
                 fileChooserCallback?.onReceiveValue(null)
                 fileChooserCallback = callback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = params?.acceptTypes?.firstOrNull { it.isNotBlank() } ?: "*/*"
-                    if (type == "video/*" || type == "*/*") putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/mp4", "video/quicktime", "video/webm"))
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-                }
+
                 return try {
-                    startActivityForResult(Intent.createChooser(intent, "ជ្រើសរើសឯកសារ"), filePickerRequest)
+                    // Use Android's WebView-provided picker intent so MIME filters,
+                    // multiple selection, and returned content URIs match the HTML input.
+                    val pickerIntent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "video/*"
+                    }
+                    if (params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        pickerIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    startActivityForResult(
+                        Intent.createChooser(pickerIntent, "ជ្រើសរើសវីដេអូ"),
+                        filePickerRequest
+                    )
                     true
                 } catch (e: Exception) {
+                    fileChooserCallback?.onReceiveValue(null)
                     fileChooserCallback = null
-                    Toast.makeText(this@MainActivity, "មិនអាចបើកឯកសារបានទេ", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "មិនអាចបើកឯកសារវីដេអូបានទេ", Toast.LENGTH_LONG).show()
                     false
                 }
             }
         }
+
         setContentView(webView)
         webView.loadUrl("file:///android_asset/index.html")
     }
@@ -56,13 +71,18 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == filePickerRequest) {
             val uris = if (resultCode == RESULT_OK && data != null) {
-                val clip = data.clipData
-                when {
-                    clip != null -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-                    data.data != null -> arrayOf(data.data!!)
-                    else -> null
+                try {
+                    WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                } catch (_: Exception) {
+                    val clip = data.clipData
+                    when {
+                        clip != null -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                        data.data != null -> arrayOf(data.data!!)
+                        else -> null
+                    }
                 }
             } else null
+
             fileChooserCallback?.onReceiveValue(uris)
             fileChooserCallback = null
         }
@@ -74,6 +94,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
