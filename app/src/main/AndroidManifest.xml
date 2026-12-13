@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <application
         android:allowBackup="false"
-        android:label="Khmer Video Editor Pro"
+        android:label="បង កក់បកប្រែ"
         android:icon="@drawable/splash_icon"
         android:roundIcon="@drawable/splash_icon"
         android:theme="@style/AppTheme"
