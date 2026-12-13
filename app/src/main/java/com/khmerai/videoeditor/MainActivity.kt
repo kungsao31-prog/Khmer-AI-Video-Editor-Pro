@@ -1,9 +1,11 @@
 package com.khmerai.videoeditor
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.webkit.*
 import android.widget.Toast
 
@@ -28,6 +30,27 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(false)
         }
         webView.webViewClient = WebViewClient()
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            try {
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimeType ?: "video/mp4")
+                    setTitle(fileName)
+                    setDescription("កំពុងទាញយកវីដេអូដែលបានបកប្រែ")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    setAllowedOverMetered(true)
+                    setAllowedOverRoaming(false)
+                    addRequestHeader("User-Agent", userAgent ?: "")
+                }
+                val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                manager.enqueue(request)
+                Toast.makeText(this, "ចាប់ផ្តើមទាញយក។ សូមពិនិត្យថត Downloads។", Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(this, "ទាញយកមិនបាន៖ " + (error.message ?: "Unknown error"), Toast.LENGTH_LONG).show()
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,
