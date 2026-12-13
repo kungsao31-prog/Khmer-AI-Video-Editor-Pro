@@ -1257,8 +1257,8 @@
     let serverDubActive = false;
     async function startServerDubJob() {
       if (serverDubActive) return;
-      const backend = (document.getElementById("backendUrlInput")?.value || "").trim().replace(/\\/$/, "");
-      if (!/^https:\\/\\//i.test(backend)) {
+      const backend = (document.getElementById("backendUrlInput")?.value || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\//i.test(backend)) {
         showToast("⚠️ សូមបញ្ចូល Backend URL HTTPS ក្នុងការកំណត់ជាមុនសិន");
         return;
       }
@@ -1266,13 +1266,15 @@
       if (!files.length) return showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
       const maxBytes = 2 * 1024 * 1024 * 1024;
       if (files.some(f => f.size > maxBytes)) return showToast("⚠️ ឯកសារមួយមានទំហំលើស 2GB");
-      const voice = document.getElementById("serverVoiceSelect")?.value || "auto";
+
       const multi = files.length > 1;
-      const endpoint = multi ? "/api/series/jobs" : "/api/video/translate";
+      const endpoint = multi ? "/api/series/jobs" : "/api/video/jobs";
+      const jobBase = multi ? "/api/series/jobs/" : "/api/video/jobs/";
       const form = new FormData();
       files.forEach(file => form.append(multi ? "videos" : "video", file, file.name));
-      form.append("voice", voice);
-      form.append("chunkSeconds", "600");
+      const selectedVoice = document.getElementById("serverVoiceSelect")?.value || "auto";
+      form.append("gender", selectedVoice === "male" ? "male" : "female");
+
       const startBtn = document.getElementById("translateClipsBtn");
       const exportBtn = document.getElementById("exportBtn");
       const status = document.getElementById("clipSplitStatus");
@@ -1283,63 +1285,65 @@
       const downloadArea = document.getElementById("exportDownloadArea");
       const downloadLink = document.getElementById("downloadFinalLink");
       const srtLink = document.getElementById("downloadSrtLink");
+
       serverDubActive = true;
       if (startBtn) startBtn.disabled = true;
       if (exportBtn) exportBtn.disabled = true;
       progressArea.style.display = "block";
       downloadArea.style.display = "none";
-      srtLink.style.display = "none";
+      if (srtLink) srtLink.style.display = "none";
       progressBar.style.width = "2%";
       percent.textContent = "2%";
       statusText.textContent = "កំពុងផ្ញើវីដេអូទៅ Server...";
-      status.textContent = "☁️ កំពុងផ្ទុកវីដេអូទៅ Backend ដើម្បីកាត់ជាវគ្គ បកប្រែ ដាក់សំឡេងខ្មែរ និងភ្ជាប់ MP4...";
+      status.textContent = "☁️ កំពុងផ្ទុកវីដេអូទៅ Server ដើម្បីបកប្រែ បង្កើតសំឡេងខ្មែរ និងផលិត MP4...";
+
       try {
-        const response = await fetch(backend + endpoint, { method: "POST", body: form });
+        const response = await fetch(backend + endpoint, { method: "POST", body: form, cache: "no-store" });
         const created = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(created.error || created.message || ("Backend HTTP " + response.status));
-        const jobId = created.jobId || created.job_id || created.id || created.data?.jobId || created.data?.id || created.job?.id;
+        const jobId = created.jobId || created.job_id || created.id;
         if (!jobId) throw new Error("Server មិនបានផ្ញើ Job ID ត្រឡប់មកវិញទេ");
-        status.textContent = "✅ បានទទួលការងារ។ កំពុងកាត់ និងបកប្រែជាវគ្គៗ...";
-        let lastProgress = 2;
+
+        status.textContent = "✅ Server បានទទួលវីដេអូ។ កំពុងបកប្រែ និងបង្កើតសំឡេងខ្មែរ...";
+        let completed = false;
         for (let attempt = 0; attempt < 2160; attempt++) {
           await sleep(5000);
-          const poll = await fetch(backend + "/api/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
+          const poll = await fetch(backend + jobBase + encodeURIComponent(jobId), { cache: "no-store" });
           const job = await poll.json().catch(() => ({}));
           if (!poll.ok) throw new Error(job.error || ("ពិនិត្យស្ថានភាពមិនបាន HTTP " + poll.status));
-          const pct = Math.max(0, Math.min(100, Number(job.progress ?? job.data?.progress ?? lastProgress) || 0));
-          lastProgress = pct;
+          if (job.status === "failed") throw new Error(job.error || "ការបកប្រែ/ផលិត MP4 បរាជ័យ");
+
+          let pct = 5;
+          if (job.status === "completed") pct = 100;
+          else if (multi && Number(job.totalEpisodes) > 0) {
+            const done = Math.max(0, Number(job.currentEpisode || 0) - 1);
+            pct = Math.min(94, Math.round((done / Number(job.totalEpisodes)) * 90) + (String(job.stage || "").includes("creating_voice") ? 8 : 3));
+          } else if (String(job.stage || "").includes("creating_khmer_voice")) pct = 75;
+          else if (String(job.stage || "").includes("analyzing")) pct = 25;
+          pct = Math.max(Number(percent.textContent.replace("%", "")) || 2, pct);
           progressBar.style.width = pct + "%";
           percent.textContent = pct + "%";
-          const completed = Number(job.completedChunks ?? 0);
-          const total = Number(job.totalChunks ?? 0);
-          statusText.textContent = job.message || ("កំពុងដំណើរការ " + pct + "%");
-          status.textContent = total ? (job.message + " • " + completed + "/" + total + " វគ្គ") : (job.message || "កំពុងដំណើរការ...");
-          if (job.status === "failed") throw new Error(job.error || job.message || "ការបកប្រែបរាជ័យ");
+          statusText.textContent = job.stage || "កំពុងដំណើរការ...";
+          status.textContent = multi
+            ? ("កំពុងដំណើរការភាគ " + (job.currentEpisode || 1) + "/" + (job.totalEpisodes || files.length) + " • " + (job.stage || "កំពុងធ្វើការ"))
+            : ("កំពុងបកប្រែ និងបង្កើតសំឡេងខ្មែរ • " + (job.stage || "កំពុងធ្វើការ"));
+
           if (job.status === "completed") {
+            const downloadPath = jobBase + encodeURIComponent(jobId) + "/download";
+            downloadLink.href = new URL(downloadPath, backend).href;
+            downloadLink.download = (multi ? "Khmer-Complete-Series.mp4" : "Khmer-Translated-Video.mp4");
+            downloadLink.setAttribute("type", "video/mp4");
+            downloadArea.style.display = "block";
             progressBar.style.width = "100%";
             percent.textContent = "100%";
-            statusText.textContent = "✅ បកប្រែ និងផលិត MP4 រួចរាល់";
-            status.textContent = "🎉 រួចរាល់! បានបញ្ចូលសំឡេងខ្មែរ និងភ្ជាប់វីដេអូទាំងអស់ជាឯកសារតែមួយ។";
-            const videoPath = job.downloadUrl || job.videoUrl || job.outputUrl || ("/api/jobs/" + encodeURIComponent(jobId) + "/download");
-            downloadLink.href = new URL(videoPath, backend).href;
-            downloadLink.download = (job.videoTitle || "khmer-dubbed-video").replace(/[\\/:*?"<>|]/g, "_") + ".mp4";
-            downloadArea.style.display = "block";
-            if (job.srtUrl || job.segments?.length || job.subtitles?.length) {
-              srtLink.href = new URL(job.srtUrl || ("/api/jobs/" + encodeURIComponent(jobId) + "/srt"), backend).href;
-              srtLink.download = "khmer-subtitles-" + jobId + ".srt";
-              srtLink.style.display = "block";
-            }
-            const segs = job.segments || job.subtitles || job.data?.segments || [];
-            if (Array.isArray(segs) && segs.length) {
-              subtitles = segs.map(s => ({ start:Number(s.start)||0, end:Number(s.end)||0, text:String(s.text||"") })).filter(s => s.end > s.start && s.text);
-              renderSrtList();
-              renderCanvas();
-            }
+            statusText.textContent = "✅ Server បានផលិត MP4 រួចរាល់";
+            status.textContent = "🎉 រួចរាល់! ចុចប៊ូតុងខាងក្រោម ដើម្បីទាញយក MP4 ចូលទូរស័ព្ទ។";
             showToast("🎉 វីដេអូ MP4 បកប្រែរួចរាល់!");
+            completed = true;
             break;
           }
-          if (attempt === 2159) throw new Error("ការងារចំណាយពេលយូរពេក។ សូមពិនិត្យ Server និង Job Status ម្តងទៀត។");
         }
+        if (!completed) throw new Error("ការងារចំណាយពេលយូរពេក។ សូមពិនិត្យ Server ហើយសាកល្បងម្ដងទៀត។");
       } catch (err) {
         statusText.textContent = "❌ មានបញ្ហា";
         status.textContent = "❌ " + (err.message || "មិនអាចដំណើរការបាន");
