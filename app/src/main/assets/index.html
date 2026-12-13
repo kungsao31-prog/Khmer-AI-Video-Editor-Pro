@@ -805,6 +805,43 @@
       </div>
     </div>
 
+
+    <!-- BRAND / AD / FIVE-MINUTE VERTICAL TICKER -->
+    <section class="card" id="brandAdEditorCard">
+      <div class="card-title"><span>🏷️ ឡូហ្គោ • ផ្ទាំងផ្សាយ • អក្សររត់</span><span class="pill-badge">Overlay</span></div>
+      <div class="grid-2">
+        <div class="field">
+          <label>រូបឡូហ្គោ (PNG/JPG)</label>
+          <label class="file-label primary" for="brandLogoInput">📤 ជ្រើសឡូហ្គោ</label>
+          <input id="brandLogoInput" type="file" accept="image/*" hidden>
+        </div>
+        <div class="field">
+          <label>រូបផ្សាយពាណិជ្ជកម្ម</label>
+          <label class="file-label" for="brandAdImageInput">🖼️ ជ្រើសរូបផ្សាយ</label>
+          <input id="brandAdImageInput" type="file" accept="image/*" hidden>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>ទំហំឡូហ្គោ <span id="brandLogoSizeValue">16%</span></label><input id="brandLogoSize" type="range" min="6" max="35" value="16"></div>
+        <div class="field"><label>ទីតាំងឡូហ្គោ</label><select id="brandLogoPosition"><option value="tr">លើស្តាំ</option><option value="tl">លើឆ្វេង</option><option value="br">ក្រោមស្តាំ</option><option value="bl">ក្រោមឆ្វេង</option></select></div>
+      </div>
+      <div class="field"><label>អក្សរផ្សាយពាណិជ្ជកម្ម</label><input id="brandAdText" type="text" placeholder="ឧ. ហាង ... ទំនាក់ទំនង ..."></div>
+      <div class="grid-2">
+        <div class="field"><label>ពណ៌អក្សរផ្សាយ</label><input id="brandAdColor" type="color" value="#ffffff"></div>
+        <div class="field"><label>ទីតាំងផ្ទាំងផ្សាយ</label><select id="brandAdPosition"><option value="bottom">ខាងក្រោម</option><option value="top">ខាងលើ</option></select></div>
+      </div>
+      <div class="switch-row"><span>បង្ហាញឡូហ្គោ</span><label class="switch"><input id="brandLogoEnabled" type="checkbox" checked><span class="slider"></span></label></div>
+      <div class="switch-row"><span>បង្ហាញផ្ទាំងផ្សាយ</span><label class="switch"><input id="brandAdEnabled" type="checkbox" checked><span class="slider"></span></label></div>
+      <div class="divider"></div>
+      <div class="field"><label>អក្សររត់ពីក្រោមឡើងលើ (រៀងរាល់ ៥ នាទី)</label><textarea id="brandVerticalTicker" rows="2" placeholder="សរសេរអត្ថបទដែលចង់ឱ្យរត់ពីក្រោមឡើងលើ..."></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label>រយៈពេលរត់ (វិនាទី)</label><input id="brandTickerDuration" type="number" min="3" max="60" value="12"></div>
+        <div class="field"><label>ពណ៌អក្សរ</label><input id="brandTickerColor" type="color" value="#ffe66d"></div>
+      </div>
+      <div class="switch-row"><span>បើកអក្សររត់រៀងរាល់ ៥ នាទី</span><label class="switch"><input id="brandTickerEnabled" type="checkbox"><span class="slider"></span></label></div>
+      <p class="hint">ការកំណត់ទាំងនេះនឹងត្រូវគូរចូលក្នុងវីដេអូពេល Export។ សូមមើល Preview មុនទាញយក។</p>
+    </section>
+
     <!-- TAB 3: KHMER SRT SUBTITLES -->
     <div class="tab-panel" id="tab-srt">
       <div class="card">
@@ -2475,6 +2512,93 @@
         renderCanvas();
       }
     }
+
+    // Overlay layer for logo, advertising and five-minute upward Khmer ticker.
+    const brandOverlayImages = { logo: null, ad: null };
+    function loadBrandOverlayImage(inputId, key) {
+      const input = document.getElementById(inputId);
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const image = new Image();
+        image.onload = () => { brandOverlayImages[key] = image; renderCanvas(); showToast(key === "logo" ? "✅ បានដាក់ឡូហ្គោ" : "✅ បានដាក់រូបផ្សាយ"); };
+        image.onerror = () => showToast("❌ មិនអាចអានរូបភាពនេះបានទេ");
+        image.src = URL.createObjectURL(file);
+      });
+    }
+    loadBrandOverlayImage("brandLogoInput", "logo");
+    loadBrandOverlayImage("brandAdImageInput", "ad");
+    ["brandLogoEnabled","brandAdEnabled","brandLogoPosition","brandAdPosition","brandAdText","brandAdColor","brandTickerEnabled","brandVerticalTicker","brandTickerDuration","brandTickerColor"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.addEventListener("input", () => renderCanvas()); el.addEventListener("change", () => renderCanvas()); }
+    });
+    document.getElementById("brandLogoSize").addEventListener("input", e => {
+      document.getElementById("brandLogoSizeValue").textContent = e.target.value + "%";
+      renderCanvas();
+    });
+    const baseRenderCanvasWithBrandOverlays = renderCanvas;
+    renderCanvas = function() {
+      baseRenderCanvasWithBrandOverlays();
+      const c = document.getElementById("editorCanvas");
+      if (!c || !c.width || !c.height) return;
+      const g = c.getContext("2d");
+      const w = c.width, h = c.height, pad = Math.round(w * 0.035);
+      const logo = brandOverlayImages.logo;
+      if (logo && document.getElementById("brandLogoEnabled").checked) {
+        const pct = Number(document.getElementById("brandLogoSize").value) / 100;
+        const lw = w * pct, lh = lw * logo.height / logo.width;
+        const pos = document.getElementById("brandLogoPosition").value;
+        const x = pos.endsWith("r") ? w - lw - pad : pad;
+        const y = pos.startsWith("t") ? pad : h - lh - pad;
+        g.save(); g.globalAlpha = 0.88; g.drawImage(logo, x, y, lw, lh); g.restore();
+      }
+      const adText = document.getElementById("brandAdText").value.trim();
+      const adImg = brandOverlayImages.ad;
+      if ((adImg || adText) && document.getElementById("brandAdEnabled").checked) {
+        g.save();
+        const top = document.getElementById("brandAdPosition").value === "top";
+        const bandH = Math.round(h * 0.075), y = top ? 0 : h - bandH;
+        g.fillStyle = "rgba(4,10,20,0.72)"; g.fillRect(0, y, w, bandH);
+        if (adImg) {
+          const ih = bandH * 0.78, iw = ih * adImg.width / adImg.height;
+          g.drawImage(adImg, pad, y + (bandH - ih)/2, Math.min(iw, w*0.28), ih);
+        }
+        if (adText) {
+          const fontSize = Math.max(18, Math.round(w * 0.035));
+          g.font = "700 " + fontSize + "px 'Kantumruy Pro', sans-serif";
+          g.textAlign = "center"; g.textBaseline = "middle";
+          g.fillStyle = document.getElementById("brandAdColor").value;
+          g.fillText(adText, w/2, y + bandH/2, w*0.88);
+        }
+        g.restore();
+      }
+      const ticker = document.getElementById("brandVerticalTicker").value.trim();
+      if (ticker && document.getElementById("brandTickerEnabled").checked && video && video.src) {
+        const t = Math.max(0, video.currentTime || 0);
+        const duration = Math.max(3, Math.min(60, Number(document.getElementById("brandTickerDuration").value) || 12));
+        const phase = t % 300;
+        if (phase < duration) {
+          const progress = phase / duration;
+          const fontSize = Math.max(22, Math.round(w * 0.052));
+          g.save(); g.font = "700 " + fontSize + "px 'Kantumruy Pro', 'Noto Sans Khmer', sans-serif";
+          g.textAlign = "center"; g.textBaseline = "middle";
+          g.lineWidth = Math.max(3, fontSize * 0.14); g.strokeStyle = "rgba(0,0,0,.88)";
+          g.fillStyle = document.getElementById("brandTickerColor").value;
+          const maxWidth = w * 0.84;
+          const words = ticker.split(/\s+/); let lines = [], line = "";
+          for (const word of words) {
+            const test = line ? line + " " + word : word;
+            if (line && g.measureText(test).width > maxWidth) { lines.push(line); line = word; } else line = test;
+          }
+          if (line) lines.push(line);
+          const lineH = fontSize * 1.5, totalH = lines.length * lineH;
+          const centerY = h + totalH/2 - progress * (h + totalH);
+          lines.forEach((lineText, i) => { const yy = centerY - totalH/2 + i*lineH + lineH/2; g.strokeText(lineText,w/2,yy,maxWidth); g.fillText(lineText,w/2,yy,maxWidth); });
+          g.restore();
+        }
+      }
+    };
+
   </script>
 </body>
 </html>
