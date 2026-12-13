@@ -1082,6 +1082,7 @@
             const result = await resp.json();
             if (result.error) {
               lastError = result.error.message || lastError;
+              if (/quota|free.?tier|requests per day|limit exceeded|billing|rate.?limit/i.test(lastError)) throw new Error(lastError);
               if (/not found|no longer available|not supported|models\/|high demand|overloaded|unavailable|503|429/i.test(lastError)) {
                 continue;
               }
@@ -1978,6 +1979,38 @@
       return btoa(binary);
     }
 
+    async function generateSubtitlesWithServerFallback(backendUrl, statusBadge, progText, progBar) {
+      if (!backendUrl || !backendUrl.startsWith("https://")) throw new Error("សូមកំណត់ HTTPS Backend URL");
+      statusBadge.textContent = "☁️ កំពុងប្រើ Server ជំនួស Gemini...";
+      progText.textContent = "Gemini អស់កូតា។ កំពុងបញ្ជូនវីដេអូទៅ Server...";
+      const form = new FormData();
+      form.append("video", currentVideoFile, currentVideoFile.name || "video.mp4");
+      form.append("gender", "female");
+      const cr = await fetch(backendUrl + "/api/video/jobs", {method:"POST",body:form,cache:"no-store"});
+      const created = await cr.json().catch(()=>({}));
+      if (!cr.ok) throw new Error(created.error || created.message || ("Server HTTP " + cr.status));
+      const id = created.jobId || created.job_id || created.id;
+      if (!id) throw new Error("Server មិនបានផ្ញើ Job ID");
+      for (let n=0;n<2160;n++) {
+        await sleep(5000);
+        const pr = await fetch(backendUrl + "/api/video/jobs/" + encodeURIComponent(id), {cache:"no-store"});
+        const job = await pr.json().catch(()=>({}));
+        if (!pr.ok) throw new Error(job.error || ("Server HTTP " + pr.status));
+        if (job.status === "failed") throw new Error(job.error || "Server បកប្រែបរាជ័យ");
+        progBar.style.width = Math.min(95,5+Math.floor(n/2160*90)) + "%";
+        progText.textContent = "☁️ Server កំពុងដំណើរការ... " + (job.stage || job.status || "");
+        if (job.status === "completed") {
+          const rows = Array.isArray(job.segments) ? job.segments : (Array.isArray(job.result?.segments) ? job.result.segments : []);
+          subtitles = rows.map(s=>({start:Number(s.start)||0,end:Number(s.end)||0,text:String(s.text||s.khmer||"").trim()})).filter(s=>s.text&&s.end>s.start).sort((a,b)=>a.start-b.start);
+          if (!subtitles.length) throw new Error("Server បញ្ចប់ហើយ ប៉ុន្តែមិនមានអក្សរខ្មែរត្រឡប់មក");
+          renderSrtList(); renderCanvas(); progBar.style.width="100%";
+          progText.textContent="✅ Server បង្កើតអក្សរខ្មែររួចរាល់ " + subtitles.length + " ឃ្លា";
+          statusBadge.textContent="✅ រួចរាល់តាម Server ("+subtitles.length+" ឃ្លា)";
+          showToast("✅ បានបង្កើតអក្សរខ្មែរតាម Server រួចរាល់!"); return;
+        }
+      }
+      throw new Error("Server ចំណាយពេលយូរពេក");
+    }
     async function autoGenerateKhmerSubtitles(manualTrigger) {
       if (!video.src || !currentVideoFile) {
         if (manualTrigger) showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
@@ -2095,9 +2128,18 @@
         showToast(`🎉 បានដាក់អក្សរខ្មែរជំនួយ ${subtitles.length} ឃ្លាក្នុងវីដេអូរួចរាល់!`);
         analyzeVideoForStoryTitle(false);
       } catch (err) {
-        statusBadge.textContent = "⚠️ មានបញ្ហា";
-        progText.textContent = "❌ មិនអាចបង្កើតអក្សររត់បាន៖ " + err.message;
-        showToast("⚠️ " + err.message);
+        if (/quota|free.?tier|requests per day|limit exceeded|billing|rate.?limit/i.test(err.message || "") && backendUrl) {
+          try { await generateSubtitlesWithServerFallback(backendUrl, statusBadge, progText, progBar); analyzeVideoForStoryTitle(false); }
+          catch (serverErr) {
+            statusBadge.textContent = "⚠️ Gemini អស់កូតា និង Server មានបញ្ហា";
+            progText.textContent = "❌ Gemini អស់កូតា • Server: " + serverErr.message;
+            showToast("⚠️ Server ជំនួសមិនដំណើរការ៖ " + serverErr.message);
+          }
+        } else {
+          statusBadge.textContent = "⚠️ មានបញ្ហា";
+          progText.textContent = "❌ មិនអាចបង្កើតអក្សររត់បាន៖ " + err.message;
+          showToast("⚠️ " + err.message);
+        }
       } finally {
         isGeneratingSubs = false;
       }
