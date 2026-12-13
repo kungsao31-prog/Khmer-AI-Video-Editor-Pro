@@ -700,7 +700,7 @@
         </div>
         <div class="field">
           <label>តំណភ្ជាប់ Server បកប្រែរបស់បង (Render Backend)</label>
-          <input type="text" id="backendUrlInput" value="https://khmer-ai-translator-rb2a.onrender.com" onchange="saveGeminiKey()" />
+          <input type="text" id="backendUrlInput" value="https://khmer-ai-translator.onrender.com" onchange="saveGeminiKey()" />
         </div>
       </div>
     </div>
@@ -1101,7 +1101,7 @@
 
     window.addEventListener("DOMContentLoaded", () => {
       const savedKey = localStorage.getItem("khmer_editor_gemini_key") || "";
-      const savedBackend = localStorage.getItem("khmer_editor_backend_url") || "https://khmer-ai-translator-rb2a.onrender.com";
+      const savedBackend = localStorage.getItem("khmer_editor_backend_url") || "https://khmer-ai-translator.onrender.com";
       document.getElementById("geminiApiKeyInput").value = savedKey;
       document.getElementById("quickGeminiKeyInput").value = savedKey;
       document.getElementById("backendUrlInput").value = savedBackend;
