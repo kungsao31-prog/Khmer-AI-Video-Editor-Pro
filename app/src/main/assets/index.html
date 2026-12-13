@@ -554,7 +554,15 @@
           <option value="90">១.៥ នាទី / កង់</option>
         </select>
         <button type="button" class="success small" onclick="splitVideoIntoClips(true)">✂️ កាត់ជាកង់ៗ</button>
-        <button type="button" class="accent small" id="translateClipsBtn" onclick="translateAllClips()">🌐 កាត់ + បកប្រែទាំងអស់</button>
+        <button type="button" class="accent small" id="translateClipsBtn" onclick="startServerDubJob()">🤖 កាត់ + បកប្រែ + សំឡេងខ្មែរ + MP4</button>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="serverVoiceSelect">🎙️ សំឡេងខ្មែរដាក់ក្នុង MP4</label>
+        <select id="serverVoiceSelect">
+          <option value="auto" selected>ស្វ័យប្រវត្តិ (តាមតួប្រុស/ស្រី)</option>
+          <option value="female_only">សំឡេងស្រី</option>
+          <option value="male">សំឡេងប្រុស</option>
+        </select>
       </div>
       <div id="clipSplitStatus" class="hint" style="margin-top:7px;">សូមដាក់វីដេអូជាមុនសិន។</div>
       <div id="clipStrip" class="clip-strip"><div class="clip-empty">កង់វីដេអូនឹងបង្ហាញនៅទីនេះ។</div></div>
@@ -976,6 +984,9 @@
           <a id="downloadFinalLink" class="file-label primary" style="width:100%; padding:12px; text-decoration:none; font-size:15px;">
             ⬇️ ចុចទាញយកវីដេអូចូលទូរស័ព្ទ
           </a>
+          <a id="downloadSrtLink" class="file-label" style="display:none; width:100%; padding:10px; margin-top:8px; text-decoration:none;">
+            📄 ទាញយកអក្សរខ្មែរ SRT
+          </a>
         </div>
       </div>
     </div>
@@ -1241,6 +1252,103 @@
       video.currentTime = Math.min(clip.start + 0.05, Math.max(0, video.duration - 0.05));
       renderClipStrip();
       showToast(`▶️ បានជ្រើសកង់ទី ${index + 1} • ${formatTime(clip.start)}–${formatTime(clip.end)}`);
+    }
+
+    let serverDubActive = false;
+    async function startServerDubJob() {
+      if (serverDubActive) return;
+      const backend = (document.getElementById("backendUrlInput")?.value || "").trim().replace(/\\/$/, "");
+      if (!/^https:\\/\\//i.test(backend)) {
+        showToast("⚠️ សូមបញ្ចូល Backend URL HTTPS ក្នុងការកំណត់ជាមុនសិន");
+        return;
+      }
+      const files = episodeQueue.length ? episodeQueue.map(x => x.file) : (currentVideoFile ? [currentVideoFile] : []);
+      if (!files.length) return showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
+      const maxBytes = 2 * 1024 * 1024 * 1024;
+      if (files.some(f => f.size > maxBytes)) return showToast("⚠️ ឯកសារមួយមានទំហំលើស 2GB");
+      const voice = document.getElementById("serverVoiceSelect")?.value || "auto";
+      const multi = files.length > 1;
+      const endpoint = multi ? "/api/series/jobs" : "/api/video/translate";
+      const form = new FormData();
+      files.forEach(file => form.append(multi ? "videos" : "video", file, file.name));
+      form.append("voice", voice);
+      form.append("chunkSeconds", "600");
+      const startBtn = document.getElementById("translateClipsBtn");
+      const exportBtn = document.getElementById("exportBtn");
+      const status = document.getElementById("clipSplitStatus");
+      const progressArea = document.getElementById("exportProgressArea");
+      const progressBar = document.getElementById("exportProgressBar");
+      const percent = document.getElementById("exportPercentText");
+      const statusText = document.getElementById("exportStatusText");
+      const downloadArea = document.getElementById("exportDownloadArea");
+      const downloadLink = document.getElementById("downloadFinalLink");
+      const srtLink = document.getElementById("downloadSrtLink");
+      serverDubActive = true;
+      if (startBtn) startBtn.disabled = true;
+      if (exportBtn) exportBtn.disabled = true;
+      progressArea.style.display = "block";
+      downloadArea.style.display = "none";
+      srtLink.style.display = "none";
+      progressBar.style.width = "2%";
+      percent.textContent = "2%";
+      statusText.textContent = "កំពុងផ្ញើវីដេអូទៅ Server...";
+      status.textContent = "☁️ កំពុងផ្ទុកវីដេអូទៅ Backend ដើម្បីកាត់ជាវគ្គ បកប្រែ ដាក់សំឡេងខ្មែរ និងភ្ជាប់ MP4...";
+      try {
+        const response = await fetch(backend + endpoint, { method: "POST", body: form });
+        const created = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(created.error || created.message || ("Backend HTTP " + response.status));
+        const jobId = created.jobId || created.job_id || created.id || created.data?.jobId || created.data?.id || created.job?.id;
+        if (!jobId) throw new Error("Server មិនបានផ្ញើ Job ID ត្រឡប់មកវិញទេ");
+        status.textContent = "✅ បានទទួលការងារ។ កំពុងកាត់ និងបកប្រែជាវគ្គៗ...";
+        let lastProgress = 2;
+        for (let attempt = 0; attempt < 2160; attempt++) {
+          await sleep(5000);
+          const poll = await fetch(backend + "/api/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
+          const job = await poll.json().catch(() => ({}));
+          if (!poll.ok) throw new Error(job.error || ("ពិនិត្យស្ថានភាពមិនបាន HTTP " + poll.status));
+          const pct = Math.max(0, Math.min(100, Number(job.progress ?? job.data?.progress ?? lastProgress) || 0));
+          lastProgress = pct;
+          progressBar.style.width = pct + "%";
+          percent.textContent = pct + "%";
+          const completed = Number(job.completedChunks ?? 0);
+          const total = Number(job.totalChunks ?? 0);
+          statusText.textContent = job.message || ("កំពុងដំណើរការ " + pct + "%");
+          status.textContent = total ? (job.message + " • " + completed + "/" + total + " វគ្គ") : (job.message || "កំពុងដំណើរការ...");
+          if (job.status === "failed") throw new Error(job.error || job.message || "ការបកប្រែបរាជ័យ");
+          if (job.status === "completed") {
+            progressBar.style.width = "100%";
+            percent.textContent = "100%";
+            statusText.textContent = "✅ បកប្រែ និងផលិត MP4 រួចរាល់";
+            status.textContent = "🎉 រួចរាល់! បានបញ្ចូលសំឡេងខ្មែរ និងភ្ជាប់វីដេអូទាំងអស់ជាឯកសារតែមួយ។";
+            const videoPath = job.downloadUrl || job.videoUrl || job.outputUrl || ("/api/jobs/" + encodeURIComponent(jobId) + "/download");
+            downloadLink.href = new URL(videoPath, backend).href;
+            downloadLink.download = (job.videoTitle || "khmer-dubbed-video").replace(/[\\/:*?"<>|]/g, "_") + ".mp4";
+            downloadArea.style.display = "block";
+            if (job.srtUrl || job.segments?.length || job.subtitles?.length) {
+              srtLink.href = new URL(job.srtUrl || ("/api/jobs/" + encodeURIComponent(jobId) + "/srt"), backend).href;
+              srtLink.download = "khmer-subtitles-" + jobId + ".srt";
+              srtLink.style.display = "block";
+            }
+            const segs = job.segments || job.subtitles || job.data?.segments || [];
+            if (Array.isArray(segs) && segs.length) {
+              subtitles = segs.map(s => ({ start:Number(s.start)||0, end:Number(s.end)||0, text:String(s.text||"") })).filter(s => s.end > s.start && s.text);
+              renderSrtList();
+              renderCanvas();
+            }
+            showToast("🎉 វីដេអូ MP4 បកប្រែរួចរាល់!");
+            break;
+          }
+          if (attempt === 2159) throw new Error("ការងារចំណាយពេលយូរពេក។ សូមពិនិត្យ Server និង Job Status ម្តងទៀត។");
+        }
+      } catch (err) {
+        statusText.textContent = "❌ មានបញ្ហា";
+        status.textContent = "❌ " + (err.message || "មិនអាចដំណើរការបាន");
+        showToast("❌ " + (err.message || "Backend error"));
+      } finally {
+        serverDubActive = false;
+        if (startBtn) startBtn.disabled = false;
+        if (exportBtn) exportBtn.disabled = false;
+      }
     }
 
     async function translateAllClips() {
