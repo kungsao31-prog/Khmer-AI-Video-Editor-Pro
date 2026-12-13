@@ -1337,9 +1337,19 @@
             progressBar.style.width = "100%";
             percent.textContent = "100%";
             statusText.textContent = "✅ Server បានផលិត MP4 រួចរាល់";
-            status.textContent = "🎉 រួចរាល់! ចុចប៊ូតុងខាងក្រោម ដើម្បីទាញយក MP4 ចូលទូរស័ព្ទ។";
-            showToast("🎉 វីដេអូ MP4 បកប្រែរួចរាល់!");
+            status.textContent = "🎉 រួចរាល់! កំពុងចាប់ផ្តើមទាញយក MP4 ចូលថត Downloads ដោយស្វ័យប្រវត្តិ...";
+            showToast("🎉 បកប្រែរួចរាល់! កំពុងទាញយក MP4...");
             completed = true;
+            // Trigger the Android WebView DownloadListener automatically.
+            // Keep the visible link as a manual fallback if automatic download is blocked.
+            setTimeout(() => {
+              try {
+                downloadLink.click();
+                status.textContent = "⬇️ បានចាប់ផ្តើមទាញយក។ សូមពិនិត្យថត Downloads ក្នុងទូរស័ព្ទ។";
+              } catch (downloadError) {
+                status.textContent = "⚠️ ទាញយកស្វ័យប្រវត្តិមិនបាន។ សូមចុចប៊ូតុងទាញយកខាងក្រោម។";
+              }
+            }, 700);
             break;
           }
         }
