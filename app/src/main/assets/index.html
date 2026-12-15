@@ -2666,8 +2666,41 @@
         link.href = outUrl;
         link.download = fileName;
         document.getElementById("exportDownloadArea").style.display = "block";
-        link.click();
-        showToast("🎉 ផលិតវីដេអូរួចរាល់ និងកំពុងទាញយកចូលទូរស័ព្ទ!");
+        let savedNatively = false;
+        if (window.AndroidVideoSaver && typeof window.AndroidVideoSaver.beginVideoSave === "function") {
+          let saveId = "";
+          try {
+            saveId = window.AndroidVideoSaver.beginVideoSave(fileName, blob.type || "video/mp4");
+            if (saveId) {
+              const bytes = new Uint8Array(await blob.arrayBuffer());
+              const chunkSize = 256 * 1024;
+              for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+                const part = bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize));
+                let binary = "";
+                for (let i = 0; i < part.length; i++) binary += String.fromCharCode(part[i]);
+                const accepted = window.AndroidVideoSaver.appendVideoSaveChunk(saveId, btoa(binary));
+                if (!accepted) throw new Error("មិនអាចសរសេរទិន្នន័យ MP4 ទៅថត Downloads បានទេ");
+                const savePct = Math.min(100, Math.round(((offset + part.length) / bytes.length) * 100));
+                document.getElementById("exportStatusText").textContent = "កំពុងរក្សាទុកក្នុង Downloads... " + savePct + "%";
+              }
+              const savedUri = window.AndroidVideoSaver.finishVideoSave(saveId);
+              if (!savedUri) throw new Error("Android មិនអាចបញ្ចប់ការរក្សាទុកឯកសារបានទេ");
+              savedNatively = true;
+              document.getElementById("exportStatusText").textContent = "✅ បានរក្សាទុកក្នុង Downloads/Khmer AI Video Editor";
+              showToast("✅ រក្សាទុកវីដេអូក្នុងទូរស័ព្ទរួចរាល់!");
+            }
+          } catch (nativeSaveError) {
+            if (saveId) {
+              try { window.AndroidVideoSaver.cancelVideoSave(saveId); } catch (_) {}
+            }
+            console.warn("Native Android save failed; falling back to browser download", nativeSaveError);
+          }
+        }
+        if (!savedNatively) {
+          link.click();
+          document.getElementById("exportStatusText").textContent = "⬇️ បានចាប់ផ្តើមទាញយក។ សូមពិនិត្យថត Downloads។";
+          showToast("🎉 ផលិតរួចរាល់! កំពុងទាញយក...");
+        }
       } catch (err) {
         showToast("❌ មានបញ្ហាពេលផលិតវីដេអូ៖ " + err.message);
       } finally {
