@@ -2666,6 +2666,9 @@
         link.href = outUrl;
         link.download = fileName;
         document.getElementById("exportDownloadArea").style.display = "block";
+        // Hide the browser download link until we know native saving is unavailable.
+        // Android DownloadManager cannot download blob: URLs.
+        link.style.display = "none";
         let savedNatively = false;
         if (window.AndroidVideoSaver && typeof window.AndroidVideoSaver.beginVideoSave === "function") {
           let saveId = "";
@@ -2686,7 +2689,9 @@
               const savedUri = window.AndroidVideoSaver.finishVideoSave(saveId);
               if (!savedUri) throw new Error("Android មិនអាចបញ្ចប់ការរក្សាទុកឯកសារបានទេ");
               savedNatively = true;
-              document.getElementById("exportStatusText").textContent = "✅ បានរក្សាទុកក្នុង Downloads/Khmer AI Video Editor";
+              link.style.display = "none";
+              link.removeAttribute("href");
+              document.getElementById("exportStatusText").textContent = "✅ បានរក្សាទុកក្នុង Downloads/Khmer AI Video Editor — មិនចាំបាច់ចុចទាញយកម្ដងទៀតទេ។";
               showToast("✅ រក្សាទុកវីដេអូក្នុងទូរស័ព្ទរួចរាល់!");
             }
           } catch (nativeSaveError) {
@@ -2697,6 +2702,7 @@
           }
         }
         if (!savedNatively) {
+          link.style.display = "inline-flex";
           link.click();
           document.getElementById("exportStatusText").textContent = "⬇️ បានចាប់ផ្តើមទាញយក។ សូមពិនិត្យថត Downloads។";
           showToast("🎉 ផលិតរួចរាល់! កំពុងទាញយក...");
