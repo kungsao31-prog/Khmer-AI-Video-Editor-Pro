@@ -1255,6 +1255,41 @@
       showToast(`▶️ បានជ្រើសកង់ទី ${index + 1} • ${formatTime(clip.start)}–${formatTime(clip.end)}`);
     }
 
+    async function saveVideoBlobToAndroid(blob, fileName, statusText) {
+      const bridge = window.AndroidVideoSaver;
+      if (!bridge || typeof bridge.beginVideoSave !== "function" ||
+          typeof bridge.appendVideoSaveChunk !== "function" ||
+          typeof bridge.finishVideoSave !== "function") return false;
+      let saveId = "";
+      try {
+        saveId = bridge.beginVideoSave(fileName, "video/mp4");
+        if (!saveId) throw new Error("មិនអាចបើកទីតាំង Downloads បានទេ");
+        const chunkSize = 64 * 1024;
+        if (!blob || !blob.size) throw new Error("ឯកសារ MP4 ទទេ");
+        for (let offset = 0; offset < blob.size; offset += chunkSize) {
+          const bytes = new Uint8Array(await blob.slice(offset, Math.min(blob.size, offset + chunkSize)).arrayBuffer());
+          let binary = "";
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          if (!bridge.appendVideoSaveChunk(saveId, btoa(binary))) {
+            throw new Error("សរសេរ MP4 ទៅ Downloads មិនបាន");
+          }
+          if (statusText) statusText.textContent =
+            "កំពុងរក្សាទុក MP4 ក្នុង Downloads... " +
+            Math.min(100, Math.round(((offset + bytes.length) / blob.size) * 100)) + "%";
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        const uri = bridge.finishVideoSave(saveId);
+        if (!uri) throw new Error("Android មិនអាចបញ្ចប់ការរក្សាទុក MP4 បានទេ");
+        return true;
+      } catch (error) {
+        if (saveId && typeof bridge.cancelVideoSave === "function") {
+          try { bridge.cancelVideoSave(saveId); } catch (_) {}
+        }
+        console.warn("Android MP4 save failed:", error);
+        return false;
+      }
+    }
+
     let serverDubActive = false;
     function downloadTranslatedMp4() {
       const link = document.getElementById("downloadFinalLink");
@@ -1367,17 +1402,28 @@
           finalBlob = await merged.blob();
         }
 
-        const objectUrl = URL.createObjectURL(finalBlob);
-        downloadLink.href = objectUrl;
-        downloadLink.download = outputBlobs.length > 1 ? "Khmer-Complete-Series.mp4" : "Khmer-Translated-Video.mp4";
+        const outputName = outputBlobs.length > 1 ? "Khmer-Complete-Series.mp4" : "Khmer-Translated-Video.mp4";
+        downloadLink.download = outputName;
         downloadLink.setAttribute("type", "video/mp4");
         if (downloadArea) downloadArea.style.display = "block";
         if (progressBar) progressBar.style.width = "100%";
         if (percent) percent.textContent = "100%";
-        if (statusText) statusText.textContent = "រួចរាល់ • MP4 បានបង្កើតជោគជ័យ";
-        if (status) status.textContent = "🎉 រួចរាល់! សូមចុចប៊ូតុងទាញយក MP4 ខាងក្រោម។";
-        showToast("🎉 បកប្រែ និងបង្កើត MP4 រួចរាល់!");
-        try { downloadLink.click(); } catch (_) {}
+        const savedOnAndroid = await saveVideoBlobToAndroid(finalBlob, outputName, statusText);
+        if (savedOnAndroid) {
+          downloadLink.style.display = "none";
+          downloadLink.removeAttribute("href");
+          if (statusText) statusText.textContent = "✅ បានរក្សាទុក MP4 ក្នុង Downloads/Khmer AI Video Editor រួចរាល់!";
+          if (status) status.textContent = "🎉 MP4 រួចរាល់ និងបានរក្សាទុកក្នុងទូរស័ព្ទ។";
+          showToast("✅ បានរក្សាទុក MP4 ក្នុង Downloads រួចរាល់!");
+        } else {
+          const objectUrl = URL.createObjectURL(finalBlob);
+          downloadLink.href = objectUrl;
+          downloadLink.style.display = "inline-flex";
+          if (statusText) statusText.textContent = "រួចរាល់ • MP4 បានបង្កើតជោគជ័យ";
+          if (status) status.textContent = "🎉 រួចរាល់! សូមចុចប៊ូតុងទាញយក MP4 ខាងក្រោម។";
+          downloadLink.onclick = () => setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+          showToast("🎉 MP4 រួចរាល់! ចុចប៊ូតុងទាញយក។");
+        }
       } catch (error) {
         const message = error?.message || "មានបញ្ហាក្នុងការបកប្រែវីដេអូ";
         if (statusText) statusText.textContent = "❌ " + message;
