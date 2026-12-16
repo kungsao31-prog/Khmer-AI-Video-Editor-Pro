@@ -128,11 +128,15 @@ class MainActivity : Activity() {
                 fileChooserCallback?.onReceiveValue(null)
                 fileChooserCallback = callback
                 return try {
-                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    // Use Chromium's chooser intent so Android returns URI grants
+                    // compatible with the WebView HTML file input (single and multiple).
+                    val picker = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "video/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
-                            params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                    }
+                    picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     }
                     startActivityForResult(picker, filePickerRequest)
                     true
