@@ -560,8 +560,8 @@
         <label for="serverVoiceSelect">🎙️ សំឡេងខ្មែរដាក់ក្នុង MP4</label>
         <select id="serverVoiceSelect">
           <option value="auto" selected>ស្វ័យប្រវត្តិ (តាមតួប្រុស/ស្រី)</option>
-          <option value="female_only">សំឡេងស្រី</option>
-          <option value="male">សំឡេងប្រុស</option>
+          <option value="km-KH-PisethNeural">សំឡេងប្រុស Piseth (ខ្មែរ)</option>
+          <option value="km-KH-SreymomNeural">សំឡេងស្រី Sreymom (ខ្មែរ)</option>
         </select>
       </div>
       <div id="clipSplitStatus" class="hint" style="margin-top:7px;">សូមដាក់វីដេអូជាមុនសិន។</div>
@@ -1258,6 +1258,10 @@
     let serverDubActive = false;
     async function startServerDubJob() {
       if (serverDubActive) return;
+      // Build the on-screen clip list automatically before sending the original video to the server.
+      if (currentVideoFile && video.src && !videoClips.length) {
+        await splitVideoIntoClips(false);
+      }
       const backend = (document.getElementById("backendUrlInput")?.value || "").trim().replace(/\/+$/, "");
       if (!/^https:\/\//i.test(backend)) {
         showToast("⚠️ សូមបញ្ចូល Backend URL HTTPS ក្នុងការកំណត់ជាមុនសិន");
@@ -1274,7 +1278,10 @@
       const form = new FormData();
       files.forEach(file => form.append(multi ? "videos" : "video", file, file.name));
       const selectedVoice = document.getElementById("serverVoiceSelect")?.value || "auto";
-      form.append("gender", selectedVoice === "male" ? "male" : "female");
+      const voiceGender = selectedVoice === "km-KH-PisethNeural" ? "male" : "female";
+      form.append("gender", voiceGender);
+      if (selectedVoice !== "auto") form.append("voice", selectedVoice);
+      form.append("chunkSeconds", String(Math.max(15, Math.min(90, Number(document.getElementById("clipDurationSelect")?.value || 60)))));
 
       const startBtn = document.getElementById("translateClipsBtn");
       const exportBtn = document.getElementById("exportBtn");
@@ -1296,7 +1303,7 @@
       progressBar.style.width = "2%";
       percent.textContent = "2%";
       statusText.textContent = "កំពុងផ្ញើវីដេអូទៅ Server...";
-      status.textContent = "☁️ កំពុងផ្ទុកវីដេអូទៅ Server ដើម្បីបកប្រែ បង្កើតសំឡេងខ្មែរ និងផលិត MP4...";
+      status.textContent = "☁️ កំពុងផ្ទុកវីដេអូទៅ Server ដើម្បីកាត់ជាកំណាត់ៗ បកប្រែជាខ្មែរ បង្កើតសំឡេង និងផលិត MP4...";
 
       try {
         const response = await fetch(backend + endpoint, { method: "POST", body: form, cache: "no-store" });
