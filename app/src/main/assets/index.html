@@ -2028,6 +2028,61 @@
       return parsed;
     }
 
+    async function captureVideoAudioBuffer(file) {
+      const objectUrl = URL.createObjectURL(file);
+      const media = document.createElement("video");
+      media.muted = false;
+      media.volume = 1;
+      media.playsInline = true;
+      media.preload = "auto";
+      media.src = objectUrl;
+      media.style.cssText = "position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0.01";
+      document.body.appendChild(media);
+      try {
+        await new Promise((resolve, reject) => {
+          media.onloadedmetadata = resolve;
+          media.onerror = () => reject(new Error("មិនអាចអានវីដេអូដើម្បីស្តាប់សំឡេងបានទេ"));
+          media.load();
+        });
+        if (!media.captureStream && !media.mozCaptureStream) {
+          throw new Error("កម្មវិធីរុករកមិនគាំទ្រការទាញសំឡេងពីវីដេអូទេ");
+        }
+        const stream = (media.captureStream || media.mozCaptureStream).call(media);
+        const audioTracks = stream.getAudioTracks();
+        if (!audioTracks.length) throw new Error("វីដេអូនេះមិនមានសំឡេងទេ");
+        const audioOnlyStream = new MediaStream(audioTracks);
+        const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
+        const recorder = new MediaRecorder(audioOnlyStream, MediaRecorder.isTypeSupported(mime) ? {mimeType:mime} : undefined);
+        const chunks = [];
+        recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        const recorded = new Promise((resolve, reject) => {
+          recorder.onerror = () => reject(new Error("បរាជ័យក្នុងការទាញសំឡេងចេញពីវីដេអូ"));
+          recorder.onstop = () => resolve(new Blob(chunks, {type:recorder.mimeType || "audio/webm"}));
+        });
+        recorder.start(1000);
+        await media.play();
+        await new Promise((resolve, reject) => {
+          media.onended = resolve;
+          media.onerror = () => reject(new Error("ការចាក់វីដេអូដើម្បីទាញសំឡេងត្រូវបានរំខាន"));
+        });
+        if (recorder.state !== "inactive") recorder.stop();
+        const audioBlob = await recorded;
+        if (!audioBlob.size) throw new Error("មិនអាចទាញបានទិន្នន័យសំឡេងពីវីដេអូ");
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        try {
+          return await audioContext.decodeAudioData(await audioBlob.arrayBuffer());
+        } finally {
+          await audioContext.close().catch(()=>{});
+        }
+      } finally {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+        media.remove();
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
     async function autoGenerateKhmerSubtitles(manualTrigger) {
       if (!video.src || !currentVideoFile) {
         if (manualTrigger) showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
@@ -2082,9 +2137,10 @@
       progText.textContent = "កំពុងទាញយកសំឡេងចេញពីវីដេអូលើទូរស័ព្ទ...";
 
       try {
-        const arrayBuf = await currentVideoFile.arrayBuffer();
+        // MP4/WebM video files cannot be passed directly to decodeAudioData().
+        // Capture only the video's audio track through the browser media pipeline.
+        const audioBuffer = await captureVideoAudioBuffer(currentVideoFile);
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
         const totalDur = audioBuffer.duration;
         const chunkLen = 90;
         const numChunks = Math.ceil(totalDur / chunkLen);
