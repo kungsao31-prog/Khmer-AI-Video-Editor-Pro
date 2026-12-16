@@ -1368,9 +1368,16 @@
         }
         if (!completed) throw new Error("ការងារចំណាយពេលយូរពេក។ សូមពិនិត្យ Server ហើយសាកល្បងម្ដងទៀត។");
       } catch (err) {
+        const rawMessage = String(err?.message || err || "Backend error");
+        const isNetworkError = /failed to fetch|networkerror|load failed|fetch failed/i.test(rawMessage);
         statusText.textContent = "❌ មានបញ្ហា";
-        status.textContent = "❌ " + (err.message || "មិនអាចដំណើរការបាន");
-        showToast("❌ " + (err.message || "Backend error"));
+        if (isNetworkError) {
+          status.textContent = "❌ មិនអាចភ្ជាប់ Server បាន។ សូមពិនិត្យ Internet និង Backend URL រួចបើក https://khmer-ai-translator.onrender.com/api/health ដើម្បីសាកល្បង Server។ វីដេអូដើមនៅតែរក្សាទុកក្នុងកម្មវិធី មិនចាំបាច់ជ្រើសរើសឡើងវិញទេ។";
+          showToast("❌ Server មិនអាចភ្ជាប់បាន។ សូមពិនិត្យ Internet/Render Server។");
+        } else {
+          status.textContent = "❌ " + rawMessage;
+          showToast("❌ " + rawMessage);
+        }
       } finally {
         serverDubActive = false;
         if (startBtn) startBtn.disabled = false;
