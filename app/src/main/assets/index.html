@@ -1274,7 +1274,8 @@
       const form = new FormData();
       files.forEach(file => form.append(multi ? "videos" : "video", file, file.name));
       const selectedVoice = document.getElementById("serverVoiceSelect")?.value || "auto";
-      form.append("gender", selectedVoice === "auto" ? "auto" : (selectedVoice === "female_only" ? "female" : "male"));
+      const voiceGender = selectedVoice === "female_only" ? "female" : (selectedVoice === "male" ? "male" : "auto");
+      form.append("gender", voiceGender);
 
       const startBtn = document.getElementById("translateClipsBtn");
       const exportBtn = document.getElementById("exportBtn");
