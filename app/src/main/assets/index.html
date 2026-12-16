@@ -607,8 +607,8 @@
       </div>
       <div class="btn-row" style="margin-top:6px;">
         <button type="button" class="small accent" onclick="startServerDubJob()">✨ បង្កើតសំឡេងខ្មែរនិងអក្សរខ្មែរស្វ័យប្រវត្តិ</button>
-        <button type="button" class="small" onclick="startVideoExport()">⬇️ ទាញយកវីដេអូដោយស្វ័យប្រវត្តិ MP4</button>
-        <button type="button" class="small success" onclick="startVideoExport()">📱 ទាញយកវីដេអូ MP4 ចូលក្នុងទូរស័ព្ទ</button>
+        <button type="button" class="small" onclick="downloadTranslatedMp4()">⬇️ ទាញយកវីដេអូដោយស្វ័យប្រវត្តិ MP4</button>
+        <button type="button" class="small success" onclick="downloadTranslatedMp4()">📱 ទាញយកវីដេអូ MP4 ចូលក្នុងទូរស័ព្ទ</button>
         <input type="file" id="srtInputTop" accept=".srt,.txt" hidden />
       </div>
     </div>
@@ -1256,6 +1256,17 @@
     }
 
     let serverDubActive = false;
+    function downloadTranslatedMp4() {
+      const link = document.getElementById("downloadFinalLink");
+      if (link && link.href && link.href !== window.location.href && link.getAttribute("href")) {
+        link.click();
+        showToast("⬇️ កំពុងទាញយក MP4 ចូលទូរស័ព្ទ...");
+        return;
+      }
+      showToast("ℹ️ មិនទាន់មាន MP4 បកប្រែរួចទេ។ កំពុងចាប់ផ្តើមបកប្រែ និងបង្កើតសំឡេងខ្មែរ...");
+      startServerDubJob();
+    }
+
     async function startServerDubJob() {
       if (serverDubActive) return;
       const backend = (document.getElementById("backendUrlInput")?.value || "").trim().replace(/\/+$/, "");
