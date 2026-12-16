@@ -602,13 +602,13 @@
         </p>
         <div style="display:flex; gap:6px;">
           <input type="text" id="quickGeminiKeyInput" placeholder="បិទភ្ជាប់ AIzaSy... នៅទីនេះ" />
-          <button type="button" class="primary small" onclick="saveQuickGeminiKey()">រក្សាទុក & បង្កើតអក្សរ</button>
+          <button type="button" class="primary small" onclick="saveQuickGeminiKey()">រក្សាទុក & បង្កើតអក្សរនិងសំឡេងបកប្រែ</button>
         </div>
       </div>
       <div class="btn-row" style="margin-top:6px;">
-        <button type="button" class="small accent" onclick="autoGenerateKhmerSubtitles(true)">✨ បង្កើតអក្សរខ្មែរស្វ័យប្រវត្តិ</button>
-        <button type="button" class="small" onclick="fetchLatestSrtFromBackend()">☁️ ទាញពី Server</button>
-        <label class="file-label small" for="srtInputTop">📥 ដាក់ .SRT</label>
+        <button type="button" class="small accent" onclick="startServerDubJob()">✨ បង្កើតសំឡេងខ្មែរនិងអក្សរខ្មែរស្វ័យប្រវត្តិ</button>
+        <button type="button" class="small" onclick="startVideoExport()">⬇️ ទាញយកវីដេអូដោយស្វ័យប្រវត្តិ MP4</button>
+        <button type="button" class="small success" onclick="startVideoExport()">📱 ទាញយកវីដេអូ MP4 ចូលក្នុងទូរស័ព្ទ</button>
         <input type="file" id="srtInputTop" accept=".srt,.txt" hidden />
       </div>
     </div>
