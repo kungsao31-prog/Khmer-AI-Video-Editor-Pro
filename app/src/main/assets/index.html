@@ -1533,7 +1533,18 @@
       e.target.value = ""; // allow choosing the same video again
       const file = selectedFiles[0];
       if (!file) return;
-      addEpisodeFiles(selectedFiles);
+      const validFiles = selectedFiles.filter(f =>
+        (f.type && f.type.startsWith("video/")) ||
+        /\\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(f.name)
+      );
+      if (!validFiles.length) {
+        showToast("⚠️ ឯកសារដែលជ្រើសរើសមិនមែនជាវីដេអូទេ។ សូមជ្រើស MP4/MOV/WebM។");
+        return;
+      }
+      addEpisodeFiles(validFiles);
+      if (!file.type && /\\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(file.name)) {
+        try { Object.defineProperty(file, "type", { value: "video/mp4" }); } catch (_) {}
+      }
       currentVideoFile = file;
       currentVideoName = file.name.replace(/\.[^/.]+$/, "");
       subtitles = [];
