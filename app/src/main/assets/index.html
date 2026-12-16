@@ -2744,59 +2744,72 @@
 
         const isMp4 = chosenMime.includes("mp4");
         const blob = new Blob(chunks, { type: chosenMime || "video/webm" });
-        const outUrl = URL.createObjectURL(blob);
-        const ext = isMp4 ? "mp4" : "webm";
-        const cleanTitle = (document.getElementById("mainStoryTitle").value.trim() || currentVideoName || "khmer-video-9x16").replace(/[\\/:*?"<>|]/g, "_").slice(0, 45);
+        const ext = chosenMime.includes("mp4") ? "mp4" : "webm";
+        const cleanTitle = (document.getElementById("mainStoryTitle").value.trim() || currentVideoName || "khmer-video-9x16").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 45);
         const fileName = `${cleanTitle}.${ext}`;
 
         document.getElementById("exportProgressBar").style.width = "100%";
         document.getElementById("exportPercentText").textContent = "100%";
-        document.getElementById("exportStatusText").textContent = "✅ ផលិតវីដេអូ 9:16 ពេញរួចរាល់ 100%!";
+        document.getElementById("exportStatusText").textContent = "✅ ផលិតវីដេអូរួចរាល់ 100%!";
 
         const link = document.getElementById("downloadFinalLink");
-        link.href = outUrl;
-        link.download = fileName;
         document.getElementById("exportDownloadArea").style.display = "block";
-        // Hide the browser download link until we know native saving is unavailable.
-        // Android DownloadManager cannot download blob: URLs.
         link.style.display = "none";
         let savedNatively = false;
-        if (window.AndroidVideoSaver && typeof window.AndroidVideoSaver.beginVideoSave === "function") {
+
+        // Android WebView: stream small slices directly to MediaStore. Avoid loading
+        // the entire video into a second ArrayBuffer, which can exhaust phone memory.
+        if (window.AndroidVideoSaver &&
+            typeof window.AndroidVideoSaver.beginVideoSave === "function" &&
+            typeof window.AndroidVideoSaver.appendVideoSaveChunk === "function" &&
+            typeof window.AndroidVideoSaver.finishVideoSave === "function") {
           let saveId = "";
           try {
-            saveId = window.AndroidVideoSaver.beginVideoSave(fileName, blob.type || "video/mp4");
+            saveId = window.AndroidVideoSaver.beginVideoSave(fileName, blob.type || (ext === "mp4" ? "video/mp4" : "video/webm"));
             if (saveId) {
-              const bytes = new Uint8Array(await blob.arrayBuffer());
-              const chunkSize = 256 * 1024;
-              for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-                const part = bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize));
+              const chunkSize = 64 * 1024;
+              const totalBytes = blob.size;
+              if (!totalBytes) throw new Error("ឯកសារវីដេអូទទេ មិនអាចរក្សាទុកបានទេ");
+              for (let offset = 0; offset < totalBytes; offset += chunkSize) {
+                const part = new Uint8Array(await blob.slice(offset, Math.min(totalBytes, offset + chunkSize)).arrayBuffer());
                 let binary = "";
                 for (let i = 0; i < part.length; i++) binary += String.fromCharCode(part[i]);
                 const accepted = window.AndroidVideoSaver.appendVideoSaveChunk(saveId, btoa(binary));
-                if (!accepted) throw new Error("មិនអាចសរសេរទិន្នន័យ MP4 ទៅថត Downloads បានទេ");
-                const savePct = Math.min(100, Math.round(((offset + part.length) / bytes.length) * 100));
+                if (!accepted) throw new Error("ការសរសេរឯកសារទៅ Downloads បានបរាជ័យ");
+                const savePct = Math.min(100, Math.round(((offset + part.length) / totalBytes) * 100));
                 document.getElementById("exportStatusText").textContent = "កំពុងរក្សាទុកក្នុង Downloads... " + savePct + "%";
+                await new Promise(resolve => setTimeout(resolve, 0));
               }
               const savedUri = window.AndroidVideoSaver.finishVideoSave(saveId);
               if (!savedUri) throw new Error("Android មិនអាចបញ្ចប់ការរក្សាទុកឯកសារបានទេ");
               savedNatively = true;
               link.style.display = "none";
               link.removeAttribute("href");
-              document.getElementById("exportStatusText").textContent = "✅ បានរក្សាទុកក្នុង Downloads/Khmer AI Video Editor — មិនចាំបាច់ចុចទាញយកម្ដងទៀតទេ។";
+              document.getElementById("exportStatusText").textContent = "✅ បានរក្សាទុកក្នុង Downloads/Khmer AI Video Editor រួចរាល់!";
               showToast("✅ រក្សាទុកវីដេអូក្នុងទូរស័ព្ទរួចរាល់!");
+            } else {
+              throw new Error("មិនអាចបើកទីតាំងរក្សាទុកក្នុង Android បានទេ");
             }
           } catch (nativeSaveError) {
             if (saveId) {
               try { window.AndroidVideoSaver.cancelVideoSave(saveId); } catch (_) {}
             }
-            console.warn("Native Android save failed; falling back to browser download", nativeSaveError);
+            console.warn("Android MediaStore save failed", nativeSaveError);
+            document.getElementById("exportStatusText").textContent = "⚠️ រក្សាទុកផ្ទាល់មិនបាន។ សូមចុចប៊ូតុងទាញយកខាងក្រោម។";
           }
         }
+
+        // Browser fallback: create a blob URL only when native saving is unavailable.
         if (!savedNatively) {
+          const outUrl = URL.createObjectURL(blob);
+          link.href = outUrl;
+          link.download = fileName;
           link.style.display = "inline-flex";
-          link.click();
-          document.getElementById("exportStatusText").textContent = "⬇️ បានចាប់ផ្តើមទាញយក។ សូមពិនិត្យថត Downloads។";
-          showToast("🎉 ផលិតរួចរាល់! កំពុងទាញយក...");
+          link.textContent = "⬇️ ទាញយកវីដេអូ " + ext.toUpperCase();
+          link.onclick = () => {
+            setTimeout(() => URL.revokeObjectURL(outUrl), 60000);
+          };
+          showToast("🎉 វីដេអូរួចរាល់! ចុចប៊ូតុងទាញយកដើម្បីរក្សាទុក។");
         }
       } catch (err) {
         showToast("❌ មានបញ្ហាពេលផលិតវីដេអូ៖ " + err.message);
