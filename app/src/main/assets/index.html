@@ -2011,6 +2011,22 @@
       }
       throw new Error("Server ចំណាយពេលយូរពេក");
     }
+    function parseGeminiJsonArray(rawText) {
+      const text = String(rawText || "").replace(/^\\uFEFF/, "").trim();
+      if (!text) return [];
+      // Gemini may wrap JSON in Markdown fences or add a short preamble.
+      const unfenced = text.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/i, "").trim();
+      const first = unfenced.indexOf("[");
+      const last = unfenced.lastIndexOf("]");
+      if (first < 0 || last < first) {
+        throw new Error("AI មិនបានផ្ញើ JSON Array ត្រឹមត្រូវទេ៖ " + unfenced.slice(0, 120));
+      }
+      const jsonText = unfenced.slice(first, last + 1);
+      const parsed = JSON.parse(jsonText);
+      if (!Array.isArray(parsed)) throw new Error("ទិន្នន័យអក្សរខ្មែរមិនមែនជា JSON Array");
+      return parsed;
+    }
+
     async function autoGenerateKhmerSubtitles(manualTrigger) {
       if (!video.src || !currentVideoFile) {
         if (manualTrigger) showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
@@ -2102,7 +2118,7 @@
           });
 
           const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
-          const segs = JSON.parse(rawText);
+          const segs = parseGeminiJsonArray(rawText);
           if (Array.isArray(segs)) {
             segs.forEach(s => {
               const st = Number(s.start);
