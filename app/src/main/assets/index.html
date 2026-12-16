@@ -2035,18 +2035,45 @@
       }
       throw new Error("Server ចំណាយពេលយូរពេក");
     }
-    function parseGeminiJsonArray(rawText) {
-      const text = String(rawText || "").replace(/^\\uFEFF/, "").trim();
-      if (!text) return [];
-      // Gemini may wrap JSON in Markdown fences or add a short preamble.
-      const unfenced = text.replace(/^```(?:json)?\\s*/i, "").replace(/\\s*```$/i, "").trim();
-      const first = unfenced.indexOf("[");
-      const last = unfenced.lastIndexOf("]");
-      if (first < 0 || last < first) {
-        throw new Error("AI មិនបានផ្ញើ JSON Array ត្រឹមត្រូវទេ៖ " + unfenced.slice(0, 120));
+    function extractFirstJsonValue(rawText, expectedType) {
+      const source = String(rawText || "").replace(/^\uFEFF/, "").trim();
+      if (!source) throw new Error("AI មិនបានផ្ញើទិន្នន័យ JSON ទេ");
+      // Find the first complete JSON object/array, ignoring brackets inside quoted strings.
+      for (let start = 0; start < source.length; start++) {
+        const opening = source[start];
+        if (opening !== "{" && opening !== "[") continue;
+        const stack = [];
+        let quoted = false, escaped = false;
+        for (let i = start; i < source.length; i++) {
+          const ch = source[i];
+          if (quoted) {
+            if (escaped) escaped = false;
+            else if (ch === "\\") escaped = true;
+            else if (ch === '"') quoted = false;
+            continue;
+          }
+          if (ch === '"') { quoted = true; continue; }
+          if (ch === "{" || ch === "[") stack.push(ch);
+          else if (ch === "}" || ch === "]") {
+            const expected = ch === "}" ? "{" : "[";
+            if (stack.pop() !== expected) break;
+            if (!stack.length) {
+              const candidate = source.slice(start, i + 1);
+              try {
+                const parsed = JSON.parse(candidate);
+                if (expectedType === "array" && !Array.isArray(parsed)) break;
+                if (expectedType === "object" && (!parsed || Array.isArray(parsed) || typeof parsed !== "object")) break;
+                return parsed;
+              } catch (_) { break; }
+            }
+          }
+        }
       }
-      const jsonText = unfenced.slice(first, last + 1);
-      const parsed = JSON.parse(jsonText);
+      throw new Error("AI បានផ្ញើ JSON មិនត្រឹមត្រូវ៖ " + source.slice(0, 160));
+    }
+
+    function parseGeminiJsonArray(rawText) {
+      const parsed = extractFirstJsonValue(rawText, "array");
       if (!Array.isArray(parsed)) throw new Error("ទិន្នន័យអក្សរខ្មែរមិនមែនជា JSON Array");
       return parsed;
     }
@@ -2343,7 +2370,7 @@
           });
 
           const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          const parsed = JSON.parse(rawText);
+          const parsed = extractFirstJsonValue(rawText, "object");
           applyGeneratedTitles(parsed);
           badge.textContent = "✅ វិភាគរួចរាល់ (AI)";
           if (forceNotify) showToast("✨ បានបង្កើតចំណងជើងរឿងថ្មីរួចរាល់!");
