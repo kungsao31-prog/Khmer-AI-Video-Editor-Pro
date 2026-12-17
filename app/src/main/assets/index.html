@@ -1496,6 +1496,12 @@
         setProgress(88, "កំពុងដាក់អក្សរខ្មែរ ព្រិលផ្ទៃខាងក្រោម និងបង្កើតសំឡេង...");
         const burn = await readJson(await fetch(backend + "/api/burn-srt", { method: "POST", body: burnForm }));
         if (!burn.url) throw new Error("Backend មិនបានផ្ញើតំណ MP4 ត្រឡប់មកវិញទេ");
+        if (burn.dubbed !== true) {
+          const cueCount = Number(burn.speechCues) || 0;
+          throw new Error(cueCount > 0
+            ? "Backend មិនអាចបង្កើតសំឡេងខ្មែរបានទេ។ សូមពិនិត្យ msedge-tts និង Render Logs។"
+            : "មិនមានប្រយោគខ្មែរសម្រាប់បង្កើតសំឡេងទេ។ សូមពិនិត្យឯកសារ Khmer Speech SRT មុននាំចេញ។");
+        }
         setProgress(95, "MP4 រួចរាល់។ កំពុងទាញយកទៅទូរស័ព្ទ...");
         const finalBlob = await fetchFile(burn.url);
         if (!finalBlob.size) throw new Error("ឯកសារ MP4 ទទេ");
