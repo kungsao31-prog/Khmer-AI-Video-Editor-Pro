@@ -874,12 +874,12 @@
     <div class="tab-panel" id="tab-srt">
       <div class="card">
         <div class="card-title">
-          <span>📝 អក្សររត់ភាសាខ្មែរជំនួយ (.SRT)</span>
+          <span>🎧📝 បកប្រែសំឡេង និងអក្សរខ្មែររួមគ្នា</span>
           <span class="pill-badge" id="srtCountBadge">0 ឃ្លា</span>
         </div>
 
         <div class="btn-row" style="margin-bottom:10px;">
-          <button type="button" class="primary" onclick="autoGenerateKhmerSubtitles(true)">🤖 បង្កើតស្វ័យប្រវត្តិ</button>
+          <button type="button" class="primary" onclick="startServerDubJob()">🤖 បកប្រែសំឡេង + អក្សរជាមួយគ្នា</button>
           <label class="file-label" for="srtInput">📥 បញ្ចូល .SRT</label>
           <input type="file" id="srtInput" accept=".srt,.txt" hidden />
           <button type="button" class="accent" onclick="fetchLatestSrtFromBackend()">☁️ ទាញពី Server</button>
@@ -887,7 +887,7 @@
         </div>
 
         <div id="srtListContainer">
-          <p class="hint">ពេលបងដាក់វីដេអូចូល អក្សររត់ខ្មែរនឹងបង្ហាញនៅទីនេះដោយស្វ័យប្រវត្តិ ហើយបងអាចកែសម្រួលពាក្យនីមួយៗបាន។</p>
+          <p class="hint">ប្រព័ន្ធបកប្រែសំឡេងនិយាយ និងអក្សរដែលបង្ហាញលើវីដេអូ ជាភាសាខ្មែររួមគ្នាដោយស្វ័យប្រវត្តិ។ អាចកែសម្រួលអក្សរខ្មែរបន្ទាប់ពីបកប្រែរួច។</p>
         </div>
       </div>
     </div>
@@ -1743,7 +1743,7 @@
         showToast("🔍 កំពុងចាប់អក្សរចិនព្រិលអូតូ និងបង្កើតអក្សរខ្មែរជំនួយ...");
 
         await analyzeVideoForStoryTitle(false);
-        await autoGenerateKhmerSubtitles(false);
+        await startServerDubJob();
       };
     });
 
