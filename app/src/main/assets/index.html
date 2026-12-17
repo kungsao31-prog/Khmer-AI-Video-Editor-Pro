@@ -2148,7 +2148,7 @@
     }
 
     function parseGeminiJsonArray(rawText) {
-      const source = String(rawText || "").replace(/^\\uFEFF/, "").replace(/```(?:json)?/gi, "").trim();
+      const source = String(rawText || "").replace(/^\uFEFF/, "").replace(/```(?:json)?/gi, "").trim();
       const start = source.indexOf("[");
       if (start < 0) throw new Error("AI មិនបានផ្ញើបញ្ជីអក្សរខ្មែរទេ");
       let depth = 0, quoted = false, escaped = false, end = -1;
@@ -2171,7 +2171,7 @@
         for (const ch of value) {
           const code = ch.charCodeAt(0);
           if (inString && code < 32) {
-            out += ch === "\\n" ? "\\\\n" : ch === "\\r" ? "\\\\r" : ch === "\\t" ? "\\\\t" : " ";
+            out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : " ";
             continue;
           }
           out += ch;
@@ -2183,8 +2183,8 @@
         }
         return out;
       };
-      candidate = repairControls(candidate).replace(/,\\s*([}\\]])/g, "$1")
-        .replace(/([{,]\\s*)([A-Za-z_$][\\w$]*)\\s*:/g, '$1"$2":');
+      candidate = repairControls(candidate).replace(/,\s*([}\]])/g, "$1")
+        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":');
       let parsed;
       try { parsed = JSON.parse(candidate); }
       catch (error) {
