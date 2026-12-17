@@ -1367,8 +1367,18 @@
           const translateForm = new FormData();
           translateForm.append("video", file, file.name);
           translateForm.append("sourceLanguage", document.getElementById("videoSource")?.value || "auto");
-          const translated = await requestJson(backend + "/api/video/translate", { method: "POST", body: translateForm });
-          if (!Array.isArray(translated.segments) || translated.segments.length === 0) {
+          let translated;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              translated = await requestJson(backend + "/api/video/translate", { method: "POST", body: translateForm });
+              break;
+            } catch (translationError) {
+              if (attempt === 2 || !/temporarily|unavailable|HTTP 503|HTTP 429|high demand|overloaded/i.test(translationError.message || "")) throw translationError;
+              setProgress(((i + 0.15) / files.length) * 100, "AI កំពុងរវល់។ កំពុងសាកបកប្រែម្ដងទៀត (" + (attempt + 1) + "/2)...");
+              await sleep(5000 * (attempt + 1));
+            }
+          }
+          if (!Array.isArray(translated?.segments) || translated.segments.length === 0) {
             throw new Error("AI មិនបានរកឃើញឃ្លានិយាយសម្រាប់បង្កើតសំឡេងក្នុង " + file.name);
           }
 
