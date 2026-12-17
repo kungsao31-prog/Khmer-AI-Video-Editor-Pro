@@ -2130,7 +2130,48 @@
     }
 
     function parseGeminiJsonArray(rawText) {
-      const parsed = extractFirstJsonValue(rawText, "array");
+      const source = String(rawText || "").replace(/^\\uFEFF/, "").replace(/```(?:json)?/gi, "").trim();
+      const start = source.indexOf("[");
+      if (start < 0) throw new Error("AI មិនបានផ្ញើបញ្ជីអក្សរខ្មែរទេ");
+      let depth = 0, quoted = false, escaped = false, end = -1;
+      for (let i = start; i < source.length; i++) {
+        const ch = source[i];
+        if (quoted) {
+          if (escaped) escaped = false;
+          else if (ch === "\\\\") escaped = true;
+          else if (ch === '"') quoted = false;
+          continue;
+        }
+        if (ch === '"') quoted = true;
+        else if (ch === "[") depth++;
+        else if (ch === "]" && --depth === 0) { end = i + 1; break; }
+      }
+      if (end < 0) throw new Error("AI បានផ្ញើ JSON មិនពេញលេញ។ សូមចុចបង្កើតអក្សរខ្មែរម្តងទៀត។");
+      let candidate = source.slice(start, end).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+      const repairControls = value => {
+        let out = "", inString = false, slash = false;
+        for (const ch of value) {
+          const code = ch.charCodeAt(0);
+          if (inString && code < 32) {
+            out += ch === "\\n" ? "\\\\n" : ch === "\\r" ? "\\\\r" : ch === "\\t" ? "\\\\t" : " ";
+            continue;
+          }
+          out += ch;
+          if (inString) {
+            if (slash) slash = false;
+            else if (ch === "\\\\") slash = true;
+            else if (ch === '"') inString = false;
+          } else if (ch === '"') inString = true;
+        }
+        return out;
+      };
+      candidate = repairControls(candidate).replace(/,\\s*([}\\]])/g, "$1")
+        .replace(/([{,]\\s*)([A-Za-z_$][\\w$]*)\\s*:/g, '$1"$2":');
+      let parsed;
+      try { parsed = JSON.parse(candidate); }
+      catch (error) {
+        throw new Error("AI ផ្ញើទិន្នន័យមិនត្រឹមត្រូវ។ សូមសាកបង្កើតអក្សរម្តងទៀត។ (" + error.message + ")");
+      }
       if (!Array.isArray(parsed)) throw new Error("ទិន្នន័យអក្សរខ្មែរមិនមែនជា JSON Array");
       return parsed;
     }
@@ -2281,7 +2322,8 @@
             progText.textContent = msg;
           });
 
-          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+          const rawText = (result?.candidates?.[0]?.content?.parts || [])
+            .map(part => part.text || "").filter(Boolean).join("\\n") || "[]";
           const segs = parseGeminiJsonArray(rawText);
           if (Array.isArray(segs)) {
             segs.forEach(s => {
