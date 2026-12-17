@@ -559,10 +559,14 @@
       <div class="field" style="margin-top:8px;">
         <label for="serverVoiceSelect">🎙️ សំឡេងខ្មែរដាក់ក្នុង MP4</label>
         <select id="serverVoiceSelect">
-          <option value="auto" selected>ស្វ័យប្រវត្តិ៖ ចាប់សំឡេងតួប្រុស/ស្រីពីវីដេអូដើម</option>
-          <option value="female_only">សំឡេងស្រី</option>
-          <option value="male">សំឡេងប្រុស</option>
+          <option value="female" selected>សំឡេងស្រី — Sreymom</option>
+          <option value="male">សំឡេងប្រុស — Piseth</option>
         </select>
+        <div class="btn-row" style="margin-top:7px;">
+          <button type="button" class="small" onclick="previewKhmerVoice()">▶️ សាកសំឡេងខ្មែរ</button>
+          <span id="voicePreviewStatus" class="hint">ជ្រើសសំឡេង ហើយចុចសាកសំឡេង</span>
+        </div>
+        <audio id="khmerVoicePreview" controls style="display:none;width:100%;margin-top:7px;"></audio>
       </div>
       <div class="card" id="voiceHistoryCard" style="margin-top:10px;">
         <div class="card-title"><span>🎙️ ប្រវត្តិបកប្រែ និងសំឡេងខ្មែរ</span><button type="button" class="small" onclick="clearDubHistory()">សម្អាត</button></div>
@@ -1437,6 +1441,30 @@
       }
       showToast("ℹ️ មិនទាន់មាន MP4 បកប្រែរួចទេ។ កំពុងចាប់ផ្តើមបកប្រែ និងបង្កើតសំឡេងខ្មែរ...");
       startServerDubJob();
+    }
+
+    async function previewKhmerVoice() {
+      const backend = (document.getElementById("backendUrlInput")?.value || "https://sovan-translat-khmer.onrender.com").trim().replace(/\\/+$/, "");
+      const gender = document.getElementById("serverVoiceSelect")?.value === "male" ? "male" : "female";
+      const status = document.getElementById("voicePreviewStatus");
+      const player = document.getElementById("khmerVoicePreview");
+      if (status) status.textContent = "កំពុងបង្កើតសំឡេងសាកល្បង...";
+      try {
+        const response = await fetch(backend + "/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "សួស្តី! នេះជាសំឡេងខ្មែរសាកល្បង។", gender })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.url) throw new Error(data.error || "Backend មិនអាចបង្កើតសំឡេងបានទេ");
+        player.src = data.url.startsWith("http") ? data.url : backend + data.url;
+        player.style.display = "block";
+        await player.play();
+        if (status) status.textContent = gender === "male" ? "សំឡេងប្រុស Piseth" : "សំឡេងស្រី Sreymom";
+      } catch (error) {
+        if (status) status.textContent = "❌ " + (error.message || "សាកសំឡេងបរាជ័យ");
+        showToast("❌ " + (error.message || "សាកសំឡេងបរាជ័យ"));
+      }
     }
 
     async function startServerDubJob() {
