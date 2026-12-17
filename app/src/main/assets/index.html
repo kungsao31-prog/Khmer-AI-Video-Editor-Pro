@@ -600,14 +600,17 @@
         </div>
         <p class="hint" id="autoSubProgressText" style="color:#e2e8f0;">កំពុងស្តាប់សំឡេង និងបកប្រែជាអក្សរខ្មែរ...</p>
       </div>
-      <div id="quickKeyPrompt" style="display:none; margin-top:6px;">
+      <div id="quickKeyPrompt" style="display:block; margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:10px;">
         <p class="hint" style="color:#fde68a; margin-bottom:6px;">
-          💡 បិទភ្ជាប់ <b>Gemini API Key</b> តែម្តង ដើម្បីឱ្យកម្មវិធីស្តាប់សំឡេងវីដេអូ ហើយដាក់អក្សរខ្មែររត់ជំនួយដោយស្វ័យប្រវត្តិ៖
+          🔑 <b>គ្រប់គ្រង Gemini API Keys ច្រើន</b> — បញ្ចូល Key មួយក្នុងមួយបន្ទាត់។ កម្មវិធីនឹងសាក Key បន្ទាប់ដោយស្វ័យប្រវត្តិ នៅពេល Key មុនអស់ quota ឬមានកំហុស។
         </p>
-        <div style="display:flex; gap:6px;">
-          <input type="text" id="quickGeminiKeyInput" placeholder="បិទភ្ជាប់ AIzaSy... នៅទីនេះ" />
-          <button type="button" class="primary small" onclick="saveQuickGeminiKey()">រក្សាទុក & បង្កើតអក្សរនិងសំឡេងបកប្រែ</button>
+        <textarea id="quickGeminiKeyInput" rows="3" autocomplete="off" placeholder="AIzaSy... (Key 1)&#10;AIzaSy... (Key 2)&#10;AIzaSy... (Key 3)" style="width:100%;"></textarea>
+        <div class="btn-row" style="margin-top:6px;">
+          <button type="button" class="primary small" onclick="saveQuickGeminiKeys()">➕ រក្សាទុក Key ទាំងអស់</button>
+          <button type="button" class="small" onclick="toggleQuickKeysVisibility()">👁️ បង្ហាញ/លាក់</button>
+          <button type="button" class="small" onclick="renderQuickGeminiKeyHistory()">🔄 ប្រវត្តិ Key</button>
         </div>
+        <div id="quickGeminiKeyHistory" class="hint" style="margin-top:8px;">មិនទាន់មាន Key ក្នុងបញ្ជីទេ។</div>
       </div>
       <div class="btn-row" style="margin-top:6px;">
         <button type="button" class="small accent" onclick="startServerDubJob()">✨ បង្កើតសំឡេងខ្មែរនិងអក្សរខ្មែរស្វ័យប្រវត្តិ</button>
@@ -1211,17 +1214,43 @@
       showToast("✅ បានរក្សាទុកការកំណត់");
     }
 
-    function saveQuickGeminiKey() {
-      const key = document.getElementById("quickGeminiKeyInput").value.trim();
-      if (!key) return showToast("⚠️ សូមបិទភ្ជាប់ Gemini API Key ជាមុនសិន");
+    function saveQuickGeminiKeys() {
+      const input = document.getElementById("quickGeminiKeyInput");
+      const values = (input?.value || "").split(/[\\n,;]+/).map(x => x.trim()).filter(Boolean);
+      if (!values.length) return showToast("⚠️ សូមបញ្ចូល Gemini API Key យ៉ាងហោចណាស់មួយ");
       const keys = getGeminiKeyList();
-      if (!keys.some(x => x.key === key)) keys.push({ key, addedAt: Date.now(), failures: 0 });
+      let added = 0;
+      for (const key of values) {
+        if (!keys.some(x => x.key === key)) { keys.push({ key, addedAt: Date.now(), failures: 0 }); added++; }
+      }
       persistGeminiKeyList(keys);
-      document.getElementById("geminiApiKeyInput").value = key;
-      document.getElementById("quickKeyPrompt").style.display = "none";
-      showToast("✅ បានរក្សាទុក Key! កំពុងបង្កើតអក្សរខ្មែររត់...");
+      if (keys.length) document.getElementById("geminiApiKeyInput").value = keys[0].key;
+      input.value = "";
+      renderQuickGeminiKeyHistory();
+      showToast("✅ បានរក្សាទុក " + added + " Key ថ្មី។ សរុប " + keys.length + " Key");
       if (video.src) autoGenerateKhmerSubtitles(true);
     }
+    function toggleQuickKeysVisibility() {
+      const input = document.getElementById("quickGeminiKeyInput");
+      if (input) input.style.webkitTextSecurity = input.style.webkitTextSecurity === "disc" ? "none" : "disc";
+    }
+    function renderQuickGeminiKeyHistory() {
+      const target = document.getElementById("quickGeminiKeyHistory");
+      if (!target) return;
+      const keys = getGeminiKeyList();
+      target.textContent = keys.length ? "" : "មិនទាន់មាន Key ក្នុងបញ្ជីទេ។";
+      keys.forEach((item, index) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)";
+        const label = document.createElement("span");
+        label.textContent = "Key " + (index + 1) + " • " + item.key.slice(0,5) + "••••" + item.key.slice(-4);
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.className = "small"; remove.textContent = "ដកចេញ";
+        remove.onclick = () => { persistGeminiKeyList(getGeminiKeyList().filter(x => x.key !== item.key)); renderQuickGeminiKeyHistory(); showToast("បានដក Key ចេញ"); };
+        row.append(label, remove); target.appendChild(row);
+      });
+    }
+
 
     function getDubHistory() {
       try { return JSON.parse(localStorage.getItem("khmer_editor_dub_history") || "[]"); } catch (_) { return []; }
