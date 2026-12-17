@@ -564,6 +564,10 @@
           <option value="male">សំឡេងប្រុស</option>
         </select>
       </div>
+      <div class="card" id="voiceHistoryCard" style="margin-top:10px;">
+        <div class="card-title"><span>🎙️ ប្រវត្តិបកប្រែ និងសំឡេងខ្មែរ</span><button type="button" class="small" onclick="clearDubHistory()">សម្អាត</button></div>
+        <div id="dubHistoryList" class="hint">ប្រវត្តិនឹងរក្សាទុកដោយស្វ័យប្រវត្តិបន្ទាប់ពីបង្កើត MP4 រួច។</div>
+      </div>
       <div id="clipSplitStatus" class="hint" style="margin-top:7px;">សូមដាក់វីដេអូជាមុនសិន។</div>
       <div id="clipStrip" class="clip-strip"><div class="clip-empty">កង់វីដេអូនឹងបង្ហាញនៅទីនេះ។</div></div>
       <div class="clip-actions" style="margin-top:10px;">
@@ -696,7 +700,16 @@
       <div id="apiKeyBox" style="display:none; margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
         <div class="field">
           <label>Gemini API Key (សម្រាប់បកប្រែអក្សរខ្មែររត់ស្វ័យប្រវត្តិ និងវិភាគរឿង)</label>
-          <input type="text" id="geminiApiKeyInput" placeholder="បិទភ្ជាប់ AIzaSy... នៅទីនេះ" onchange="saveGeminiKey()" />
+          <div style="display:flex;gap:6px;">
+            <input type="password" id="geminiApiKeyInput" autocomplete="off" placeholder="បិទភ្ជាប់ Gemini API Key..." onchange="saveGeminiKey()" />
+            <button type="button" class="small" onclick="toggleGeminiKeyVisibility('geminiApiKeyInput',this)">👁️ បង្ហាញ</button>
+          </div>
+          <div class="clip-actions">
+            <button type="button" class="small primary" onclick="addGeminiKey()">➕ បន្ថែម Key</button>
+            <button type="button" class="small" onclick="renderGeminiKeyHistory()">🔄 ប្រវត្តិ Key</button>
+          </div>
+          <div id="geminiKeyHistory" class="hint">មិនទាន់មាន Key ក្នុងបញ្ជីទេ។</div>
+          <p class="hint">Key ត្រូវបានរក្សាទុកក្នុង local storage លើទូរស័ព្ទនេះ។ សម្រាប់សុវត្ថិភាពខ្ពស់ សូមប្រើ Backend រក្សា Key ជំនួសការដាក់ Key ក្នុងកម្មវិធី។</p>
         </div>
         <div class="field">
           <label>តំណភ្ជាប់ Server បកប្រែរបស់បង (Render Backend)</label>
@@ -1065,48 +1078,109 @@
 
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+    function getGeminiKeyList() {
+      let keys = [];
+      try { keys = JSON.parse(localStorage.getItem("khmer_editor_gemini_keys") || "[]"); } catch (_) {}
+      const legacy = localStorage.getItem("khmer_editor_gemini_key") || "";
+      if (legacy && !keys.some(x => x.key === legacy)) keys.unshift({ key: legacy, addedAt: Date.now() });
+      return keys.filter(x => x && typeof x.key === "string" && x.key.trim());
+    }
+
+    function persistGeminiKeyList(keys) {
+      localStorage.setItem("khmer_editor_gemini_keys", JSON.stringify(keys));
+      if (keys.length) localStorage.setItem("khmer_editor_gemini_key", keys[0].key);
+      else localStorage.removeItem("khmer_editor_gemini_key");
+      renderGeminiKeyHistory();
+    }
+
+    function addGeminiKey() {
+      const input = document.getElementById("geminiApiKeyInput");
+      const key = (input?.value || "").trim();
+      if (!key) return showToast("⚠️ សូមបិទភ្ជាប់ Key ជាមុនសិន");
+      const keys = getGeminiKeyList();
+      if (keys.some(x => x.key === key)) return showToast("ℹ️ Key នេះមានក្នុងបញ្ជីរួចហើយ");
+      keys.push({ key, addedAt: Date.now(), failures: 0 });
+      persistGeminiKeyList(keys);
+      input.value = "";
+      showToast("✅ បានបន្ថែម Key ថ្មី។ មាន " + keys.length + " Key");
+    }
+
+    function toggleGeminiKeyVisibility(inputId, button) {
+      const input = document.getElementById(inputId);
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      if (button) button.textContent = show ? "🙈 លាក់" : "👁️ បង្ហាញ";
+    }
+
+    function renderGeminiKeyHistory() {
+      const target = document.getElementById("geminiKeyHistory");
+      if (!target) return;
+      const keys = getGeminiKeyList();
+      if (!keys.length) { target.textContent = "មិនទាន់មាន Key ក្នុងបញ្ជីទេ។"; return; }
+      target.innerHTML = "";
+      keys.forEach((item, index) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)";
+        const label = document.createElement("span");
+        label.textContent = "Key " + (index + 1) + " • " + item.key.slice(0, 5) + "••••" + item.key.slice(-4);
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.className = "small"; remove.textContent = "ដកចេញ";
+        remove.onclick = () => { persistGeminiKeyList(getGeminiKeyList().filter(x => x.key !== item.key)); showToast("បានដក Key ចេញ"); };
+        row.append(label, remove); target.appendChild(row);
+      });
+    }
+
     async function callGeminiWithFallback(apiKey, payload, onRetryStatus) {
+      const keys = getGeminiKeyList();
+      if (apiKey && !keys.some(x => x.key === apiKey)) keys.unshift({ key: apiKey, addedAt: Date.now() });
+      const candidates = keys.length ? keys : (apiKey ? [{ key: apiKey }] : []);
+      if (!candidates.length) throw new Error("សូមបញ្ចូល Gemini API Key");
       let lastError = "Gemini API error";
-      const retryDelays = [0, 3000, 6000, 10000];
-      for (let attempt = 0; attempt < retryDelays.length; attempt++) {
-        if (retryDelays[attempt] > 0) {
-          if (onRetryStatus) onRetryStatus(`⏳ Server Google កំពុងមមាញឹក កំពុងសាកល្បងម្តងទៀត (${attempt}/3)...`);
-          await sleep(retryDelays[attempt]);
-        }
-        for (const model of GEMINI_MODELS) {
-          try {
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload)
-            });
-            const result = await resp.json();
-            if (result.error) {
-              lastError = result.error.message || lastError;
-              if (/quota|free.?tier|requests per day|limit exceeded|billing|rate.?limit/i.test(lastError)) throw new Error(lastError);
-              if (/not found|no longer available|not supported|models\/|high demand|overloaded|unavailable|503|429/i.test(lastError)) {
-                continue;
+      for (let keyIndex = 0; keyIndex < candidates.length; keyIndex++) {
+        const currentKey = candidates[keyIndex].key;
+        const retryDelays = [0, 3000, 6000, 10000];
+        for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+          if (retryDelays[attempt] > 0) {
+            if (onRetryStatus) onRetryStatus("⏳ Key " + (keyIndex + 1) + " កំពុងសាកល្បងម្ដងទៀត (" + attempt + "/3)...");
+            await sleep(retryDelays[attempt]);
+          }
+          let shouldRotate = false;
+          for (const model of GEMINI_MODELS) {
+            try {
+              const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(currentKey)}`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+              });
+              const result = await resp.json();
+              if (result.error) {
+                lastError = result.error.message || lastError;
+                if (/quota|free.?tier|requests per day|limit exceeded|billing|rate.?limit|429|403|invalid api key|api key not valid/i.test(lastError)) { shouldRotate = true; break; }
+                if (/not found|no longer available|not supported|models\/|high demand|overloaded|unavailable|503/i.test(lastError)) continue;
+                throw new Error(lastError);
               }
-              throw new Error(lastError);
-            }
-            return result;
-          } catch (err) {
-            lastError = err.message || lastError;
-            if (!/not found|no longer available|not supported|models\/|high demand|overloaded|unavailable|503|429|fetch/i.test(lastError)) {
-              throw err;
+              return result;
+            } catch (err) {
+              lastError = err.message || lastError;
+              if (/quota|free.?tier|requests per day|limit exceeded|billing|rate.?limit|429|403|invalid api key|api key not valid/i.test(lastError)) { shouldRotate = true; break; }
+              if (!/not found|no longer available|not supported|models\/|high demand|overloaded|unavailable|503|fetch/i.test(lastError)) throw err;
             }
           }
+          if (shouldRotate) break;
         }
+        if (keyIndex < candidates.length - 1 && onRetryStatus) onRetryStatus("🔄 Key មួយមានកំណត់ ឬមានបញ្ហា។ ប្ដូរទៅ Key " + (keyIndex + 2) + " ដោយស្វ័យប្រវត្តិ...");
       }
       throw new Error(lastError);
     }
 
     window.addEventListener("DOMContentLoaded", () => {
-      const savedKey = localStorage.getItem("khmer_editor_gemini_key") || "";
+      const savedKeys = getGeminiKeyList();
+      const savedKey = savedKeys[0]?.key || "";
       const savedBackend = localStorage.getItem("khmer_editor_backend_url") || "https://translat-khmer-new-pro-api-39v7.onrender.com";
       document.getElementById("geminiApiKeyInput").value = savedKey;
       document.getElementById("quickGeminiKeyInput").value = savedKey;
       document.getElementById("backendUrlInput").value = savedBackend;
+      renderGeminiKeyHistory();
+      renderDubHistory();
       if (!savedKey) {
         document.getElementById("quickKeyPrompt").style.display = "block";
       }
@@ -1126,23 +1200,56 @@
 
     function saveGeminiKey() {
       const key = document.getElementById("geminiApiKeyInput").value.trim();
-      localStorage.setItem("khmer_editor_gemini_key", key);
-      document.getElementById("quickGeminiKeyInput").value = key;
+      if (key) {
+        const keys = getGeminiKeyList();
+        if (!keys.some(x => x.key === key)) keys.push({ key, addedAt: Date.now(), failures: 0 });
+        persistGeminiKeyList(keys);
+        document.getElementById("quickGeminiKeyInput").value = key;
+        document.getElementById("quickKeyPrompt").style.display = "none";
+      }
       localStorage.setItem("khmer_editor_backend_url", document.getElementById("backendUrlInput").value.trim());
-      if (key) document.getElementById("quickKeyPrompt").style.display = "none";
       showToast("✅ បានរក្សាទុកការកំណត់");
     }
 
     function saveQuickGeminiKey() {
       const key = document.getElementById("quickGeminiKeyInput").value.trim();
       if (!key) return showToast("⚠️ សូមបិទភ្ជាប់ Gemini API Key ជាមុនសិន");
-      localStorage.setItem("khmer_editor_gemini_key", key);
+      const keys = getGeminiKeyList();
+      if (!keys.some(x => x.key === key)) keys.push({ key, addedAt: Date.now(), failures: 0 });
+      persistGeminiKeyList(keys);
       document.getElementById("geminiApiKeyInput").value = key;
       document.getElementById("quickKeyPrompt").style.display = "none";
       showToast("✅ បានរក្សាទុក Key! កំពុងបង្កើតអក្សរខ្មែររត់...");
-      if (video.src) {
-        autoGenerateKhmerSubtitles(true);
-      }
+      if (video.src) autoGenerateKhmerSubtitles(true);
+    }
+
+    function getDubHistory() {
+      try { return JSON.parse(localStorage.getItem("khmer_editor_dub_history") || "[]"); } catch (_) { return []; }
+    }
+    function saveDubHistory(entry) {
+      const history = getDubHistory();
+      history.unshift(entry);
+      localStorage.setItem("khmer_editor_dub_history", JSON.stringify(history.slice(0, 30)));
+      renderDubHistory();
+    }
+    function renderDubHistory() {
+      const target = document.getElementById("dubHistoryList");
+      if (!target) return;
+      const history = getDubHistory();
+      if (!history.length) { target.textContent = "មិនទាន់មានប្រវត្តិបកប្រែទេ។"; return; }
+      target.innerHTML = "";
+      history.forEach(item => {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:7px 0;border-bottom:1px solid var(--border)";
+        const name = document.createElement("strong"); name.textContent = item.name || "វីដេអូ";
+        const detail = document.createElement("div"); detail.className = "hint";
+        detail.textContent = (item.voice || "auto") + " • " + new Date(item.createdAt).toLocaleString();
+        row.append(name, detail); target.appendChild(row);
+      });
+    }
+    function clearDubHistory() {
+      localStorage.removeItem("khmer_editor_dub_history");
+      renderDubHistory(); showToast("បានសម្អាតប្រវត្តិបកប្រែ");
     }
 
     function toggleApiKeyBox() {
@@ -1421,6 +1528,12 @@
           finalBlob = await merged.blob();
         }
 
+        saveDubHistory({
+          name: files.map(file => file.name).join(" + "),
+          voice: document.getElementById("serverVoiceSelect")?.value || "auto",
+          createdAt: Date.now(),
+          episodes: files.length
+        });
         const outputName = outputBlobs.length > 1 ? "Khmer-Complete-Series.mp4" : "Khmer-Translated-Video.mp4";
         downloadLink.download = outputName;
         downloadLink.setAttribute("type", "video/mp4");
