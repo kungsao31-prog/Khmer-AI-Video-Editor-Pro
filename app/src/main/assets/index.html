@@ -1032,7 +1032,8 @@
     const detectCanvas = document.createElement("canvas");
     const detectCtx = detectCanvas.getContext("2d", { willReadFrequently: true });
 
-    const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"];
+    // Supported stable Gemini models.
+    const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
     let subtitles = [];
     let trimStart = 0;
@@ -2148,11 +2149,31 @@
     }
 
     function parseGeminiJsonArray(rawText) {
-      const source = String(rawText || "").replace(/^\uFEFF/, "").replace(/```(?:json)?/gi, "").trim();
-      const start = source.indexOf("[");
-      if (start < 0) throw new Error("AI មិនបានផ្ញើបញ្ជីអក្សរខ្មែរទេ");
-      let depth = 0, quoted = false, escaped = false, end = -1;
-      for (let i = start; i < source.length; i++) {
+      const source = String(rawText || "").replace(/^\uFEFF/, "").replace(/\x60{3}(?:json)?/gi, "").trim();
+      if (!source) throw new Error("AI មិនបានផ្ញើបញ្ជីអក្សរខ្មែរទេ");
+      const first = source.indexOf("[");
+      if (first < 0) throw new Error("AI មិនបានផ្ញើបញ្ជីអក្សរខ្មែរទេ");
+      const repair = value => {
+        let out = "", inString = false, escaped = false;
+        for (const ch of value) {
+          const code = ch.charCodeAt(0);
+          if (inString && code < 32) {
+            out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : " ";
+            continue;
+          }
+          out += ch;
+          if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === "\\") escaped = true;
+            else if (ch === '"') inString = false;
+          } else if (ch === '"') inString = true;
+        }
+        return out.replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+          .replace(/,\s*([}\]])/g, "$1")
+          .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":');
+      };
+      let depth = 0, quoted = false, escaped = false, finish = -1;
+      for (let i = first; i < source.length; i++) {
         const ch = source[i];
         if (quoted) {
           if (escaped) escaped = false;
@@ -2162,36 +2183,41 @@
         }
         if (ch === '"') quoted = true;
         else if (ch === "[") depth++;
-        else if (ch === "]" && --depth === 0) { end = i + 1; break; }
+        else if (ch === "]" && --depth === 0) { finish = i + 1; break; }
       }
-      if (end < 0) throw new Error("AI បានផ្ញើ JSON មិនពេញលេញ។ សូមចុចបង្កើតអក្សរខ្មែរម្តងទៀត។");
-      let candidate = source.slice(start, end).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
-      const repairControls = value => {
-        let out = "", inString = false, slash = false;
-        for (const ch of value) {
-          const code = ch.charCodeAt(0);
-          if (inString && code < 32) {
-            out += ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : " ";
-            continue;
-          }
-          out += ch;
-          if (inString) {
-            if (slash) slash = false;
-            else if (ch === "\\") slash = true;
-            else if (ch === '"') inString = false;
-          } else if (ch === '"') inString = true;
+      if (finish > first) {
+        try {
+          const parsed = JSON.parse(repair(source.slice(first, finish)));
+          if (Array.isArray(parsed)) return parsed;
+        } catch (_) {}
+      }
+      const recovered = [];
+      let objectStart = -1, objectDepth = 0, inString = false, slash = false;
+      for (let i = first; i < source.length; i++) {
+        const ch = source[i];
+        if (inString) {
+          if (slash) slash = false;
+          else if (ch === "\\") slash = true;
+          else if (ch === '"') inString = false;
+          continue;
         }
-        return out;
-      };
-      candidate = repairControls(candidate).replace(/,\s*([}\]])/g, "$1")
-        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":');
-      let parsed;
-      try { parsed = JSON.parse(candidate); }
-      catch (error) {
-        throw new Error("AI ផ្ញើទិន្នន័យមិនត្រឹមត្រូវ។ សូមសាកបង្កើតអក្សរម្តងទៀត។ (" + error.message + ")");
+        if (ch === '"') { inString = true; continue; }
+        if (ch === "{") {
+          if (objectDepth === 0) objectStart = i;
+          objectDepth++;
+        } else if (ch === "}" && objectDepth > 0) {
+          objectDepth--;
+          if (objectDepth === 0 && objectStart >= 0) {
+            try {
+              const cue = JSON.parse(repair(source.slice(objectStart, i + 1)));
+              if (cue && typeof cue === "object" && !Array.isArray(cue)) recovered.push(cue);
+            } catch (_) {}
+            objectStart = -1;
+          }
+        }
       }
-      if (!Array.isArray(parsed)) throw new Error("ទិន្នន័យអក្សរខ្មែរមិនមែនជា JSON Array");
-      return parsed;
+      if (recovered.length) return recovered;
+      throw new Error("AI បានផ្ញើ JSON មិនត្រឹមត្រូវ ឬមិនពេញលេញ។ សូមសាកល្បងម្ដងទៀត។");
     }
 
     async function captureVideoAudioBuffer(file) {
