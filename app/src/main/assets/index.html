@@ -492,6 +492,58 @@
     .episode-info{flex:1;min-width:0}.episode-info strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}.episode-info small{display:block;color:#94a3b8;font-size:10px}
     .episode-buttons{display:flex;gap:4px}.episode-buttons button{padding:5px 7px;min-width:28px}
     .episode-status{color:#a5f3fc;font-size:11px;margin-top:8px}.episode-progress{height:7px;background:#26364f;border-radius:9px;overflow:hidden;margin-top:7px}.episode-progress>div{height:100%;width:0;background:linear-gradient(90deg,#06b6d4,#34d399)}
+  
+    /* Clean mobile-first editor refresh: clearer hierarchy and larger touch targets. */
+    :root {
+      --bg:#080f1d; --card:#111d31; --card-2:#192941; --border:#2a3c57;
+      --primary:#22c7d8; --primary-dark:#087e9b; --accent:#8b6cf6;
+    }
+    body { padding-bottom:96px; line-height:1.6; }
+    header { padding:12px 15px; min-height:62px; }
+    .brand-icon { width:40px;height:40px;border-radius:13px; }
+    .brand h1 { font-size:16px;line-height:1.35; }
+    .brand p { font-size:10.5px;line-height:1.4; }
+    .container { max-width:720px;padding:12px 13px 22px; }
+    .preview-wrapper,.card,.clip-tools,.episode-panel {
+      border-radius:16px; border-color:rgba(148,163,184,.2);
+      box-shadow:0 8px 22px rgba(0,0,0,.16);
+    }
+    .preview-wrapper { margin-bottom:14px; }
+    .canvas-stage { max-width:360px; }
+    .player-controls { padding:11px 12px;gap:10px; }
+    button,.file-label { min-height:42px;padding:9px 13px;border-radius:11px;font-size:13px; }
+    button:disabled { opacity:.48;cursor:not-allowed; }
+    button.primary,.file-label.primary {
+      background:linear-gradient(135deg,#087e9b,#22c7d8);
+      box-shadow:0 5px 14px rgba(34,199,216,.16);
+    }
+    button.accent { background:linear-gradient(135deg,#6547d8,#9b7bff); }
+    button.success { background:linear-gradient(135deg,#13865a,#20b981); }
+    .card,.clip-tools,.episode-panel { padding:14px;margin-bottom:12px; }
+    .card-title,.clip-tools-title { font-size:15px;line-height:1.5; }
+    .field { gap:6px;margin-bottom:11px; }
+    select,input[type="text"],input[type="number"],textarea { min-height:42px;font-size:14px;border-radius:10px; }
+    input[type="range"] { min-height:30px; }
+    .auto-sub-banner { border-radius:14px;padding:13px;margin-bottom:12px; }
+    .clip-actions { gap:8px; }
+    .clip-actions button { flex:1 1 145px; }
+    #translateClipsBtn { width:100%;min-height:48px;font-size:14px;font-weight:700; }
+    .bottom-nav { padding:7px 5px max(7px,env(safe-area-inset-bottom)); }
+    .nav-btn { min-height:52px;font-size:10px;line-height:1.25; }
+    .nav-btn span.ico { font-size:19px; }
+    .nav-btn.active { color:#67e8f9;background:rgba(34,199,216,.13); }
+    .hint { line-height:1.55; }
+    .progress-bar-wrap { height:12px; }
+    /* Keep one obvious combined translation action; SRT tab is for subtitle editing/import. */
+    #tab-srt .btn-row > button.primary { display:none; }
+    @media (max-width:360px) {
+      .container { padding-left:9px;padding-right:9px; }
+      .brand h1 { font-size:14px; }
+      .brand p { font-size:9px; }
+      .nav-btn { font-size:9px; }
+      .nav-btn span.ico { font-size:17px; }
+    }
+
   </style>
 </head>
 <body>
