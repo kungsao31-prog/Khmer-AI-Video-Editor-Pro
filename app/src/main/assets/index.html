@@ -588,21 +588,21 @@
             <div class="episode-progress"><div id="episodeProgressBar"></div></div>
             <div class="episode-status" id="episodeQueueStatus">រង់ចាំបញ្ចូលវគ្គ។</div>
             <div class="clip-actions"><button type="button" class="success small" id="episodeStartBtn" onclick="startEpisodeBatch()">▶️ ដំណើរការតាមលំដាប់</button><button type="button" class="small" id="episodeStopBtn" onclick="stopEpisodeBatch()" disabled>បញ្ឈប់</button></div>
-            <p class="hint">ចំណាំ៖ កំណែនេះអាចរៀបលំដាប់ និងបើកវគ្គម្តងមួយៗសម្រាប់បកប្រែអក្សរខ្មែរ។ សំឡេងនិយាយខ្មែរ (TTS dubbing) និងការរួមវីដេអូទាំងអស់ជាឯកសារតែមួយ ត្រូវការភ្ជាប់សេវា TTS/Video backend បន្ថែម។</p>
+            <p class="hint">ចំណាំ៖ បញ្ជីវគ្គនេះប្រើដំណើរការបកប្រែរួមសម្រាប់សំឡេងនិយាយ និងអក្សរលើវីដេអូ ហើយបង្កើតសំឡេងខ្មែរ និង MP4 តាម Backend។</p>
           </div>
           </section>
 
-    <!-- AUTOMATIC KHMER SUBTITLE STATUS & GENERATOR CARD -->
+    <!-- COMBINED AUTOMATIC KHMER AUDIO + ON-SCREEN TEXT TRANSLATION CARD -->
     <div class="auto-sub-banner" id="autoSubBanner">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
-        <strong style="font-size:13.5px; color:#fff;">🤖 អក្សរខ្មែររត់ជំនួយស្វ័យប្រវត្តិ</strong>
+        <strong style="font-size:13.5px; color:#fff;">🎧📝 បកប្រែសំឡេងនិយាយ + អក្សរលើវីដេអូជាខ្មែររួមគ្នា</strong>
         <span class="pill-badge" id="autoSubStatusBadge">រង់ចាំវីដេអូ</span>
       </div>
       <div id="autoSubProgressWrap" style="display:none;">
         <div class="progress-bar-wrap">
           <div class="progress-bar-fill" id="autoSubProgressBar"></div>
         </div>
-        <p class="hint" id="autoSubProgressText" style="color:#e2e8f0;">កំពុងស្តាប់សំឡេង និងបកប្រែជាអក្សរខ្មែរ...</p>
+        <p class="hint" id="autoSubProgressText" style="color:#e2e8f0;">កំពុងបកប្រែសំឡេងនិយាយ និងអក្សរលើវីដេអូ រួចបង្កើតសំឡេងខ្មែរ និង MP4...</p>
       </div>
       <div id="quickKeyPrompt" style="display:block; margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:10px;">
         <p class="hint" style="color:#fde68a; margin-bottom:6px;">
@@ -617,9 +617,8 @@
         <div id="quickGeminiKeyHistory" class="hint" style="margin-top:8px;">មិនទាន់មាន Key ក្នុងបញ្ជីទេ។</div>
       </div>
       <div class="btn-row" style="margin-top:6px;">
-        <button type="button" class="small accent" onclick="startServerDubJob()">✨ បង្កើតសំឡេងខ្មែរនិងអក្សរខ្មែរស្វ័យប្រវត្តិ</button>
-        <button type="button" class="small" onclick="downloadTranslatedMp4()">⬇️ ទាញយកវីដេអូដោយស្វ័យប្រវត្តិ MP4</button>
-        <button type="button" class="small success" onclick="downloadTranslatedMp4()">📱 ទាញយកវីដេអូ MP4 ចូលក្នុងទូរស័ព្ទ</button>
+        <button type="button" class="primary" onclick="startServerDubJob()">▶️ ចាប់ផ្តើមបកប្រែសំឡេង + អក្សរ + បង្កើត MP4</button>
+        <button type="button" class="small success" onclick="downloadTranslatedMp4()">📥 ទាញយក MP4 ខ្មែរ</button>
         <input type="file" id="srtInputTop" accept=".srt,.txt" hidden />
       </div>
     </div>
