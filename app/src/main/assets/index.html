@@ -713,7 +713,7 @@
         </div>
         <div class="field">
           <label>តំណភ្ជាប់ Server បកប្រែរបស់បង (Render Backend)</label>
-          <input type="text" id="backendUrlInput" value="https://translat-khmer-new-pro-api-39v7.onrender.com" onchange="saveGeminiKey()" />
+          <input type="text" id="backendUrlInput" value="https://sovan-translat-khmer.onrender.com" onchange="saveGeminiKey()" />
         </div>
       </div>
     </div>
@@ -1412,13 +1412,15 @@
 
     async function startServerDubJob() {
       if (serverDubActive) return;
-      const backend = (document.getElementById("backendUrlInput")?.value || "https://translat-khmer-new-pro-api-39v7.onrender.com").trim().replace(/\\/+$/, "");
+      const backend = (document.getElementById("backendUrlInput")?.value || "https://sovan-translat-khmer.onrender.com").trim().replace(/\\/+$/, "");
       if (!/^https:\\/\\//i.test(backend)) return showToast("⚠️ សូមកំណត់ Backend URL HTTPS");
       const files = episodeQueue.length ? episodeQueue.map(x => x.file) : (currentVideoFile ? [currentVideoFile] : []);
       if (!files.length) return showToast("⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន");
-      if (files.length > 80) return showToast("⚠️ អាចដំណើរការបានអតិបរមា ៨០ វីដេអូក្នុងមួយលើក");
-      const maxBytes = 80 * 1024 * 1024;
-      if (files.some(f => f.size > maxBytes)) return showToast("⚠️ វីដេអូមួយលើសកំណត់ Backend 80MB។ សូមបំបែកវីដេអូជាមុន។");
+      if (files.length > 1) return showToast("ℹ️ Backend បច្ចុប្បន្នអាចបង្កើត MP4 មួយក្នុងមួយការងារ។ សូមជ្រើសរើសវីដេអូមួយសិន ដើម្បីបង្កើតឯកសារចុងក្រោយ។");
+      const file = files[0];
+      const keys = getGeminiKeyList().map(item => item.key).filter(Boolean);
+      if (!keys.length) return showToast("⚠️ សូមបន្ថែម Gemini API Key នៅផ្នែកកំណត់ Gemini ជាមុនសិន។");
+      if (file.size > 500 * 1024 * 1024) return showToast("⚠️ វីដេអូលើស 500MB ដែល Backend អនុញ្ញាត។");
 
       const startBtn = document.getElementById("translateClipsBtn");
       const exportBtn = document.getElementById("exportBtn");
@@ -1430,18 +1432,12 @@
       const downloadArea = document.getElementById("exportDownloadArea");
       const downloadLink = document.getElementById("downloadFinalLink");
       const srtLink = document.getElementById("downloadSrtLink");
-      const outputBlobs = [];
       serverDubActive = true;
       if (startBtn) startBtn.disabled = true;
       if (exportBtn) exportBtn.disabled = true;
       if (progressArea) progressArea.style.display = "block";
       if (downloadArea) downloadArea.style.display = "none";
       if (srtLink) srtLink.style.display = "none";
-      if (progressBar) progressBar.style.width = "1%";
-      if (percent) percent.textContent = "1%";
-      if (statusText) statusText.textContent = "កំពុងភ្ជាប់ Backend Render ថ្មី...";
-      if (status) status.textContent = "☁️ កំពុងរៀបចំវីដេអូសម្រាប់បកប្រែជាភាសាខ្មែរ។";
-
       const setProgress = (value, message) => {
         const p = Math.max(1, Math.min(99, Math.round(value)));
         if (progressBar) progressBar.style.width = p + "%";
@@ -1449,112 +1445,82 @@
         if (statusText) statusText.textContent = message;
         if (status) status.textContent = message;
       };
-      const requestJson = async (url, options) => {
-        const response = await fetch(url, { cache: "no-store", ...options });
+      const readJson = async response => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || data.message || ("Backend HTTP " + response.status));
         return data;
       };
-      const waitForDub = async (jobId, episodeIndex) => {
+      const fetchFile = async url => {
+        const response = await fetch(url.startsWith("http") ? url : backend + url, { cache: "no-store" });
+        if (!response.ok) throw new Error("មិនអាចទាញយកឯកសារពី Backend បាន (HTTP " + response.status + ")");
+        return response.blob();
+      };
+      try {
+        setProgress(3, "កំពុងភ្ជាប់ Sovan Translate Khmer Backend...");
+        const health = await readJson(await fetch(backend + "/api/health", { cache: "no-store" }));
+        if (!health.ok) throw new Error("Backend មិនទាន់រួចរាល់ទេ");
+        setProgress(8, "បានភ្ជាប់ Backend។ កំពុងផ្ញើវីដេអូ និង Gemini Keys...");
+        const form = new FormData();
+        form.append("videos", file, file.name);
+        form.append("apiKeys", JSON.stringify(keys));
+        form.append("sourceLang", document.getElementById("videoSource")?.value || "auto");
+        const created = await readJson(await fetch(backend + "/api/video/process", { method: "POST", body: form }));
+        const jobId = created.id;
+        if (!jobId) throw new Error("Backend មិនបានផ្ញើ Job ID ត្រឡប់មកវិញទេ");
+
+        let job = null;
         for (let attempt = 0; attempt < 2160; attempt++) {
           await sleep(5000);
-          const job = await requestJson(backend + "/api/dub/" + encodeURIComponent(jobId));
-          const pct = Number(job.progress) || 0;
-          setProgress(((episodeIndex + pct / 100) / files.length) * 100,
-            "ភាគ " + (episodeIndex + 1) + "/" + files.length + " • " + (job.stage || "កំពុងបង្កើតសំឡេងខ្មែរ"));
-          if (job.status === "failed") throw new Error(job.error || "ការបង្កើត MP4 បរាជ័យ");
-          if (job.status === "completed") return;
+          job = await readJson(await fetch(backend + "/api/status/" + encodeURIComponent(jobId), { cache: "no-store" }));
+          const p = Number(job.progress) || 0;
+          setProgress(10 + p * 0.68, job.step || "កំពុងបកប្រែសំឡេង និងអក្សរលើវីដេអូ...");
+          if (job.status === "failed") throw new Error(job.error || "ការបកប្រែវីដេអូបរាជ័យ");
+          if (job.status === "completed") break;
         }
-        throw new Error("រង់ចាំ Backend យូរពេក។ សូមពិនិត្យស្ថានភាពម្ដងទៀត។");
-      };
+        if (job?.status !== "completed") throw new Error("រង់ចាំ Backend យូរពេក។ សូមសាកម្ដងទៀត។");
+        const subtitle = (job.subtitleFiles || [])[0];
+        if (!subtitle?.url || !subtitle?.speechUrl) throw new Error("Backend មិនបានបង្កើតឯកសារ Subtitle SRT ត្រឡប់មកវិញទេ");
 
-      try {
-        for (let i = 0; i < files.length; i++) {
-          const file = files[i];
-          setProgress((i / files.length) * 100 + 1, "ភាគ " + (i + 1) + "/" + files.length + " • កំពុងបកប្រែសំឡេង និងអក្សរលើវីដេអូ...");
-          const translateForm = new FormData();
-          translateForm.append("video", file, file.name);
-          translateForm.append("sourceLanguage", document.getElementById("videoSource")?.value || "auto");
-          let translated;
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              translated = await requestJson(backend + "/api/video/translate", { method: "POST", body: translateForm });
-              break;
-            } catch (translationError) {
-              if (attempt === 2 || !/temporarily|unavailable|HTTP 503|HTTP 429|high demand|overloaded/i.test(translationError.message || "")) throw translationError;
-              setProgress(((i + 0.15) / files.length) * 100, "AI កំពុងរវល់។ កំពុងសាកបកប្រែម្ដងទៀត (" + (attempt + 1) + "/2)...");
-              await sleep(5000 * (attempt + 1));
-            }
-          }
-          if (!Array.isArray(translated?.segments) || translated.segments.length === 0) {
-            throw new Error("AI មិនបានរកឃើញឃ្លានិយាយសម្រាប់បង្កើតសំឡេងក្នុង " + file.name);
-          }
-
-          setProgress(((i + 0.35) / files.length) * 100, "ភាគ " + (i + 1) + "/" + files.length + " • កំពុងបង្កើតសំឡេងខ្មែរ និងព្រិលអក្សរដើម...");
-          const selectedVoice = document.getElementById("serverVoiceSelect")?.value || "auto";
-          const dubSegments = (translated.segments || []).map(segment => ({
-            ...segment,
-            gender: selectedVoice === "female_only" ? "female" :
-              selectedVoice === "male" ? "male" : (segment.gender || "unknown"),
-            speakerId: selectedVoice === "female_only" || selectedVoice === "male"
-              ? "speaker_forced_" + selectedVoice : (segment.speakerId || segment.speaker || "speaker_1")
-          }));
-          const dubForm = new FormData();
-          dubForm.append("video", file, file.name);
-          dubForm.append("segments", JSON.stringify(dubSegments));
-          dubForm.append("visualTexts", JSON.stringify(translated.visualTexts || []));
-          const created = await requestJson(backend + "/api/dub", { method: "POST", body: dubForm });
-          const jobId = created.jobId || created.job_id || created.id;
-          if (!jobId) throw new Error("Backend មិនបានផ្ញើ Job ID ត្រឡប់មកវិញទេ");
-          await waitForDub(jobId, i);
-          const blobResponse = await fetch(backend + "/api/dub/" + encodeURIComponent(jobId) + "/download", { cache: "no-store" });
-          if (!blobResponse.ok) {
-            const errorData = await blobResponse.json().catch(() => ({}));
-            throw new Error(errorData.error || "ទាញយក MP4 ពី Backend មិនបានទេ");
-          }
-          outputBlobs.push(await blobResponse.blob());
-        }
-
-        let finalBlob = outputBlobs[0];
-        if (outputBlobs.length > 1) {
-          setProgress(96, "កំពុងបញ្ចូលភាគទាំងអស់ជាវីដេអូ MP4 តែមួយ...");
-          const mergeForm = new FormData();
-          outputBlobs.forEach((blob, index) => mergeForm.append("videos", blob, "episode-" + (index + 1) + ".mp4"));
-          const merged = await fetch(backend + "/api/video/merge", { method: "POST", body: mergeForm, cache: "no-store" });
-          if (!merged.ok) {
-            const err = await merged.json().catch(() => ({}));
-            throw new Error(err.error || "បញ្ចូលវីដេអូភាគទាំងអស់មិនបានទេ");
-          }
-          finalBlob = await merged.blob();
-        }
-
-        saveDubHistory({
-          name: files.map(file => file.name).join(" + "),
-          voice: document.getElementById("serverVoiceSelect")?.value || "auto",
-          createdAt: Date.now(),
-          episodes: files.length
-        });
-        const outputName = outputBlobs.length > 1 ? "Khmer-Complete-Series.mp4" : "Khmer-Translated-Video.mp4";
+        setProgress(82, "កំពុងទាញយក Subtitle និងរៀបចំសំឡេងខ្មែរ...");
+        const [allSrtBlob, speechSrtBlob] = await Promise.all([
+          fetchFile(subtitle.url), fetchFile(subtitle.speechUrl)
+        ]);
+        const burnForm = new FormData();
+        burnForm.append("video", file, file.name);
+        burnForm.append("srt", allSrtBlob, "khmer-subtitles.srt");
+        burnForm.append("voiceSrt", speechSrtBlob, "khmer-speech.srt");
+        const voiceChoice = document.getElementById("serverVoiceSelect")?.value || "auto";
+        burnForm.append("voiceGender", voiceChoice === "male" ? "male" : "female");
+        burnForm.append("title", document.getElementById("mainStoryTitle")?.value || file.name.replace(/\\.[^.]+$/, ""));
+        burnForm.append("enableBlur", "true");
+        setProgress(88, "កំពុងដាក់អក្សរខ្មែរ ព្រិលផ្ទៃខាងក្រោម និងបង្កើតសំឡេង...");
+        const burn = await readJson(await fetch(backend + "/api/burn-srt", { method: "POST", body: burnForm }));
+        if (!burn.url) throw new Error("Backend មិនបានផ្ញើតំណ MP4 ត្រឡប់មកវិញទេ");
+        setProgress(95, "MP4 រួចរាល់។ កំពុងទាញយកទៅទូរស័ព្ទ...");
+        const finalBlob = await fetchFile(burn.url);
+        if (!finalBlob.size) throw new Error("ឯកសារ MP4 ទទេ");
+        saveDubHistory({ name: file.name, voice: voiceChoice, createdAt: Date.now(), episodes: 1 });
+        const outputName = "Khmer-" + file.name.replace(/\\.[^.]+$/, "").replace(/[^\\p{L}\\p{N}_-]/gu, "_") + ".mp4";
         downloadLink.download = outputName;
         downloadLink.setAttribute("type", "video/mp4");
         if (downloadArea) downloadArea.style.display = "block";
         if (progressBar) progressBar.style.width = "100%";
         if (percent) percent.textContent = "100%";
-        const savedOnAndroid = await saveVideoBlobToAndroid(finalBlob, outputName, statusText);
-        if (savedOnAndroid) {
+        const saved = await saveVideoBlobToAndroid(finalBlob, outputName, statusText);
+        if (saved) {
           downloadLink.style.display = "none";
           downloadLink.removeAttribute("href");
-          if (statusText) statusText.textContent = "✅ បានរក្សាទុក MP4 ក្នុង Downloads/Khmer AI Video Editor រួចរាល់!";
-          if (status) status.textContent = "🎉 MP4 រួចរាល់ និងបានរក្សាទុកក្នុងទូរស័ព្ទ។";
-          showToast("✅ បានរក្សាទុក MP4 ក្នុង Downloads រួចរាល់!");
+          if (statusText) statusText.textContent = "✅ បានរក្សាទុក MP4 ក្នុង Downloads រួចរាល់!";
+          if (status) status.textContent = "🎉 បកប្រែ និងបង្កើតសំឡេងខ្មែររួចរាល់។";
+          showToast("✅ MP4 បានរក្សាទុកក្នុងទូរស័ព្ទ!");
         } else {
           const objectUrl = URL.createObjectURL(finalBlob);
           downloadLink.href = objectUrl;
           downloadLink.style.display = "inline-flex";
-          if (statusText) statusText.textContent = "រួចរាល់ • MP4 បានបង្កើតជោគជ័យ";
-          if (status) status.textContent = "🎉 រួចរាល់! សូមចុចប៊ូតុងទាញយក MP4 ខាងក្រោម។";
           downloadLink.onclick = () => setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
-          showToast("🎉 MP4 រួចរាល់! ចុចប៊ូតុងទាញយក។");
+          if (statusText) statusText.textContent = "រួចរាល់ • ចុចប៊ូតុងទាញយក MP4 ខាងក្រោម";
+          if (status) status.textContent = "🎉 MP4 បកប្រែរួចរាល់!";
+          showToast("🎉 MP4 រួចរាល់!");
         }
       } catch (error) {
         const message = error?.message || "មានបញ្ហាក្នុងការបកប្រែវីដេអូ";
